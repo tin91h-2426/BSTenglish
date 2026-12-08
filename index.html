@@ -514,18 +514,48 @@ if ('speechSynthesis' in window) {
   pickVoice();
   speechSynthesis.onvoiceschanged = pickVoice;
 }
+// Câu trả lời (nhất là tiếng Việt) thường chèn ví dụ tiếng Anh trong ngoặc
+// kép ("..."/"..."). Đọc cả câu bằng 1 giọng sẽ sai hết đoạn còn lại, nên
+// tách thành từng đoạn theo ngoặc kép và phát đúng giọng cho từng đoạn.
+const VI_DIACRITICS = /[àáạảãăằắặẳẵâầấậẩẫèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
+function detectLang(s) { return VI_DIACRITICS.test(s) ? 'vi' : 'en'; }
+
+function splitSpeechSegments(text, defaultLang) {
+  const parts = text.split(/("[^"]+"|“[^”]+”)/g).filter((p) => p && p.trim());
+  const segs = [];
+  for (const part of parts) {
+    const quoted = /^["“]/.test(part);
+    const inner = quoted ? part.slice(1, -1) : part;
+    if (!inner.trim()) continue;
+    segs.push({ text: inner, lang: quoted ? detectLang(inner) : defaultLang });
+  }
+  const merged = [];
+  for (const s of segs) {
+    if (merged.length && merged[merged.length - 1].lang === s.lang) merged[merged.length - 1].text += ' ' + s.text;
+    else merged.push({ ...s });
+  }
+  return merged.length ? merged : [{ text, lang: defaultLang }];
+}
+
 function speak(text, lang, onDone) {
   if (!SET.voice || !('speechSynthesis' in window) || !text) { if (onDone) onDone(); return; }
-  try {
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    if (lang === 'vi') { u.lang = 'vi-VN'; if (viVoice) u.voice = viVoice; u.rate = 1.0; }
-    else { u.lang = 'en-US'; if (enVoice) u.voice = enVoice; u.rate = 0.98; }
-    u.onend = () => { if (onDone) onDone(); };
-    u.onerror = () => { if (onDone) onDone(); };
-    setState('speaking', 'Đang nói...');
-    speechSynthesis.speak(u);
-  } catch { if (onDone) onDone(); }
+  try { speechSynthesis.cancel(); } catch {}
+  const segments = splitSpeechSegments(text, lang);
+  setState('speaking', 'Đang nói...');
+  let i = 0;
+  function playNext() {
+    if (i >= segments.length) { if (onDone) onDone(); return; }
+    const seg = segments[i++];
+    try {
+      const u = new SpeechSynthesisUtterance(seg.text);
+      if (seg.lang === 'vi') { u.lang = 'vi-VN'; if (viVoice) u.voice = viVoice; u.rate = 1.0; }
+      else { u.lang = 'en-US'; if (enVoice) u.voice = enVoice; u.rate = 0.98; }
+      u.onend = playNext;
+      u.onerror = playNext;
+      speechSynthesis.speak(u);
+    } catch { playNext(); }
+  }
+  playNext();
 }
 
 // ---------- Recording + STT (Groq Whisper) ----------
