@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>BSTenglish</title>
+<meta name="theme-color" content="#141a2e" />
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" href="icons/icon-192.png" />
+<link rel="apple-touch-icon" href="icons/icon-192.png" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<style>
+  :root {
+    --bg: #0b0f1d;
+    --panel: #141a2e;
+    --panel2: #1b2340;
+    --border: #2a3356;
+    --text: #e8ecff;
+    --muted: #8b93b8;
+    --accent: #2b6cff;
+    --accent2: #4f8cff;
+    --me: #2b6cff;
+    --ai: #1b2340;
+    --bad: #ff5c6c;
+    --good: #3ddc84;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    padding-top: calc(12px + env(safe-area-inset-top));
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  header .logo { font-size: 20px; }
+  header h1 { font-size: 16px; margin: 0; flex: 1; font-weight: 600; }
+  header .topicTag {
+    font-size: 11px; color: var(--muted); max-width: 40vw; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap;
+  }
+  header button {
+    background: transparent; border: none; color: var(--text); font-size: 20px;
+    cursor: pointer; padding: 6px; line-height: 1; border-radius: 8px;
+  }
+  header button:hover { background: var(--panel2); }
+
+  #chat {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .bubbleRow { display: flex; flex-direction: column; max-width: 86%; }
+  .bubbleRow.me { align-self: flex-end; align-items: flex-end; }
+  .bubbleRow.ai { align-self: flex-start; align-items: flex-start; }
+  .bubble {
+    padding: 9px 13px; border-radius: 14px; white-space: pre-wrap; word-break: break-word;
+  }
+  .bubbleRow.me .bubble { background: var(--me); border-bottom-right-radius: 4px; }
+  .bubbleRow.ai .bubble { background: var(--ai); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+  .vi { font-size: 12.5px; color: var(--muted); margin-top: 3px; padding: 0 4px; }
+  .fix {
+    font-size: 12.5px; color: #ffcf6b; margin-top: 4px; padding: 6px 10px;
+    background: rgba(255, 207, 107, 0.08); border: 1px solid rgba(255, 207, 107, 0.25);
+    border-radius: 10px;
+  }
+  .sysnote { align-self: center; font-size: 12px; color: var(--muted); text-align: center; padding: 4px 10px; }
+  .typing { display: inline-flex; gap: 3px; padding: 2px 4px; }
+  .typing span {
+    width: 6px; height: 6px; border-radius: 50%; background: var(--muted);
+    animation: blink 1.2s infinite ease-in-out;
+  }
+  .typing span:nth-child(2) { animation-delay: 0.2s; }
+  .typing span:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes blink { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
+
+  #inputBar {
+    flex-shrink: 0;
+    padding: 10px 14px;
+    padding-bottom: calc(10px + env(safe-area-inset-bottom));
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+  }
+  #micBtn {
+    width: 68px; height: 68px; border-radius: 50%;
+    background: var(--accent); border: none; color: #fff; font-size: 28px;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 4px 14px rgba(43, 108, 255, 0.4);
+    transition: transform 0.15s, background 0.15s;
+  }
+  #micBtn.rec { background: var(--bad); transform: scale(1.08); box-shadow: 0 0 0 8px rgba(255, 92, 108, 0.18); }
+  #micBtn:disabled { opacity: 0.5; cursor: default; }
+  #micStatus { position: absolute; bottom: 92px; left: 0; right: 0; text-align: center; font-size: 12.5px; color: var(--muted); pointer-events: none; }
+
+  .modal-wrap {
+    position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55);
+    display: flex; align-items: center; justify-content: center; z-index: 50; padding: 14px;
+  }
+  .modal-wrap.hidden { display: none; }
+  .modal-box {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+    width: 100%; max-width: 440px; max-height: 88vh; overflow-y: auto;
+    padding: 18px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .modal-box h2 { margin: 0 0 4px; font-size: 16px; }
+  .modal-box label { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+  .modal-box input[type="text"], .modal-box input[type="password"], .modal-box select, .modal-box textarea {
+    width: 100%; background: var(--panel2); border: 1px solid var(--border); color: var(--text);
+    border-radius: 8px; padding: 9px 10px; font-size: 14px; font-family: inherit;
+  }
+  .modal-box .row2 { display: flex; gap: 8px; }
+  .modal-box .row2 > * { flex: 1; }
+  .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; flex-wrap: wrap; }
+  .modal-actions button {
+    background: var(--accent); color: #fff; border: none; border-radius: 8px;
+    padding: 9px 16px; font-size: 14px; cursor: pointer;
+  }
+  .modal-actions button.secondary { background: var(--panel2); color: var(--text); border: 1px solid var(--border); }
+  .modal-actions button.danger { background: var(--bad); }
+  .hint { font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+  .switch-row { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+  .switch-row span { font-size: 13.5px; }
+  input[type="checkbox"].sw { width: 38px; height: 22px; accent-color: var(--accent); }
+  .status-ok { color: var(--good); }
+  .status-bad { color: var(--bad); }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">🗣️</div>
+  <h1>BSTenglish<div class="topicTag" id="topicTag"></div></h1>
+  <button id="btnClear" title="Xoá hội thoại">🗑️</button>
+  <button id="btnSettings" title="Cài đặt">⚙️</button>
+</header>
+
+<div id="chat"></div>
+
+<div style="position: relative;">
+  <div id="micStatus"></div>
+</div>
+<div id="inputBar">
+  <button id="micBtn" title="Nhấn để nói">🎤</button>
+</div>
+
+<!-- Settings Modal -->
+<div class="modal-wrap hidden" id="setModal">
+  <div class="modal-box">
+    <h2>Cài đặt</h2>
+
+    <label>Chủ đề luyện nói</label>
+    <input type="text" id="setTopic" placeholder="VD: phỏng vấn xin việc, đi du lịch, công việc kỹ sư..." />
+
+    <label>Trình độ</label>
+    <select id="setLevel">
+      <option value="mới bắt đầu">Mới bắt đầu</option>
+      <option value="trung cấp">Trung cấp</option>
+      <option value="khá">Khá</option>
+      <option value="nâng cao">Nâng cao</option>
+    </select>
+
+    <div class="switch-row">
+      <span>Đọc to câu trả lời của AI (giọng máy)</span>
+      <input type="checkbox" class="sw" id="setVoice" checked />
+    </div>
+    <div class="switch-row">
+      <span>Hiện bản dịch tiếng Việt</span>
+      <input type="checkbox" class="sw" id="setShowVi" checked />
+    </div>
+    <div class="switch-row">
+      <span>Chữa lỗi câu vừa nói</span>
+      <input type="checkbox" class="sw" id="setShowFix" checked />
+    </div>
+
+    <label>AI trả lời / nhận diện giọng nói</label>
+    <select id="setAiProvider">
+      <option value="auto">Tự động (ưu tiên Claude, hết hạn mức thì chuyển Groq)</option>
+      <option value="anthropic">Chỉ dùng Claude</option>
+      <option value="groq">Chỉ dùng Groq</option>
+    </select>
+
+    <div id="anBox">
+      <label>Khoá API Claude (Anthropic)</label>
+      <input type="password" id="setClaudeKey" placeholder="sk-ant-..." autocomplete="off" />
+      <div class="hint">Lấy ở console.anthropic.com → API Keys.</div>
+      <label>Model Claude</label>
+      <input type="text" id="setClaudeModel" placeholder="claude-sonnet-5-5" />
+    </div>
+
+    <div id="groqBox">
+      <label>Khoá API Groq (miễn phí)</label>
+      <input type="password" id="setGroqKey" placeholder="gsk_..." autocomplete="off" />
+      <div class="hint">Lấy miễn phí ở console.groq.com/keys. Dùng cho cả nhận diện giọng nói (Whisper) lẫn trả lời khi chọn Groq.</div>
+      <label>Model trò chuyện Groq</label>
+      <input type="text" id="setGroqModel" placeholder="openai/gpt-oss-120b" />
+    </div>
+
+    <div id="keyStatus" class="hint"></div>
+
+    <div class="modal-actions">
+      <button class="secondary" id="setClose">Đóng</button>
+      <button class="danger" id="setClearKeys">Xoá hết khoá</button>
+      <button id="setSave">Lưu</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+const $ = (id) => document.getElementById(id);
+
+// ---------- Settings ----------
+const DEFAULTS = {
+  topic: '',
+  level: 'trung cấp',
+  voice: true,
+  showVi: true,
+  showFix: true,
+  aiProvider: 'auto',
+  groqKey: '',
+  claudeKey: '',
+  groqModel: 'openai/gpt-oss-120b',
+  claudeModel: 'claude-sonnet-5-5',
+};
+let SET = { ...DEFAULTS };
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem('bste.settings');
+    if (raw) SET = { ...DEFAULTS, ...JSON.parse(raw) };
+  } catch {}
+}
+function saveSettings() {
+  localStorage.setItem('bste.settings', JSON.stringify(SET));
+}
+loadSettings();
+
+function hasClaudeKey() { return !!SET.claudeKey; }
+function hasGroqKey() { return !!SET.groqKey; }
+
+let groqCooldownUntil = 0;
+function quotaLike(err) {
+  const msg = String(err && err.message || err || '').toLowerCase();
+  const status = err && err.status;
+  return status === 429 || status === 529 || (status >= 500 && status < 600) ||
+    msg.includes('rate limit') || msg.includes('overloaded') || msg.includes('quota');
+}
+
+function pickProvider() {
+  if (SET.aiProvider === 'anthropic') return 'anthropic';
+  if (SET.aiProvider === 'groq') return 'groq';
+  // auto
+  const cooled = Date.now() < groqCooldownUntil;
+  if (hasClaudeKey() && !cooled) return 'anthropic';
+  if (hasGroqKey()) return 'groq';
+  return 'anthropic';
+}
+
+// ---------- UI: settings modal ----------
+function refreshProviderBoxes() {
+  const p = $('setAiProvider').value;
+  $('anBox').classList.toggle('hidden', p === 'groq');
+  $('groqBox').classList.toggle('hidden', p === 'anthropic');
+}
+
+function openSettings() {
+  $('setTopic').value = SET.topic;
+  $('setLevel').value = SET.level;
+  $('setVoice').checked = SET.voice;
+  $('setShowVi').checked = SET.showVi;
+  $('setShowFix').checked = SET.showFix;
+  $('setAiProvider').value = SET.aiProvider;
+  $('setClaudeKey').value = SET.claudeKey;
+  $('setClaudeModel').value = SET.claudeModel;
+  $('setGroqKey').value = SET.groqKey;
+  $('setGroqModel').value = SET.groqModel;
+  refreshProviderBoxes();
+  renderKeyStatus();
+  $('setModal').classList.remove('hidden');
+}
+function closeSettings() { $('setModal').classList.add('hidden'); }
+
+function renderKeyStatus() {
+  const ok = hasClaudeKey() || hasGroqKey();
+  $('keyStatus').innerHTML = ok
+    ? '<span class="status-ok">✓ Đã có khoá, sẵn sàng luyện nói.</span>'
+    : '<span class="status-bad">⚠ Chưa có khoá API nào — nhập ít nhất một khoá (Groq miễn phí) để dùng được.</span>';
+}
+
+$('btnSettings').onclick = openSettings;
+$('setClose').onclick = closeSettings;
+$('setAiProvider').onchange = refreshProviderBoxes;
+
+$('setSave').onclick = () => {
+  SET.topic = $('setTopic').value.trim();
+  SET.level = $('setLevel').value;
+  SET.voice = $('setVoice').checked;
+  SET.showVi = $('setShowVi').checked;
+  SET.showFix = $('setShowFix').checked;
+  SET.aiProvider = $('setAiProvider').value;
+  SET.claudeKey = $('setClaudeKey').value.trim();
+  SET.claudeModel = $('setClaudeModel').value.trim() || DEFAULTS.claudeModel;
+  SET.groqKey = $('setGroqKey').value.trim();
+  SET.groqModel = $('setGroqModel').value.trim() || DEFAULTS.groqModel;
+  saveSettings();
+  updateTopicTag();
+  renderKeyStatus();
+  closeSettings();
+};
+
+$('setClearKeys').onclick = () => {
+  $('setClaudeKey').value = '';
+  $('setGroqKey').value = '';
+  SET.claudeKey = '';
+  SET.groqKey = '';
+  saveSettings();
+  renderKeyStatus();
+};
+
+function updateTopicTag() {
+  $('topicTag').textContent = SET.topic ? ('Chủ đề: ' + SET.topic) : '';
+}
+updateTopicTag();
+
+if (!hasClaudeKey() && !hasGroqKey()) {
+  setTimeout(openSettings, 300);
+}
+
+// ---------- Conversation ----------
+let HIST = []; // {role:'user'|'assistant', en, vi, fix}
+const chatEl = $('chat');
+
+function addSysNote(text) {
+  const d = document.createElement('div');
+  d.className = 'sysnote';
+  d.textContent = text;
+  chatEl.appendChild(d);
+  chatEl.scrollTop = chatEl.scrollHeight;
+  return d;
+}
+
+function addBubble(role, text) {
+  const row = document.createElement('div');
+  row.className = 'bubbleRow ' + (role === 'user' ? 'me' : 'ai');
+  const b = document.createElement('div');
+  b.className = 'bubble';
+  b.textContent = text;
+  row.appendChild(b);
+  chatEl.appendChild(row);
+  chatEl.scrollTop = chatEl.scrollHeight;
+  return { row, bubble: b };
+}
+
+function addViLine(row, text) {
+  const v = document.createElement('div');
+  v.className = 'vi';
+  v.textContent = text;
+  row.appendChild(v);
+  chatEl.scrollTop = chatEl.scrollHeight;
+}
+
+function addFixLine(row, text) {
+  const f = document.createElement('div');
+  f.className = 'fix';
+  f.textContent = '✏️ ' + text;
+  row.appendChild(f);
+  chatEl.scrollTop = chatEl.scrollHeight;
+}
+
+function addTypingBubble() {
+  const row = document.createElement('div');
+  row.className = 'bubbleRow ai';
+  const b = document.createElement('div');
+  b.className = 'bubble';
+  b.innerHTML = '<span class="typing"><span></span><span></span><span></span></span>';
+  row.appendChild(b);
+  chatEl.appendChild(row);
+  chatEl.scrollTop = chatEl.scrollHeight;
+  return { row, bubble: b };
+}
+
+$('btnClear').onclick = () => {
+  if (!confirm('Xoá toàn bộ hội thoại?')) return;
+  HIST = [];
+  chatEl.innerHTML = '';
+  addSysNote('Đã xoá hội thoại. Bấm 🎤 để bắt đầu luyện nói.');
+};
+
+addSysNote('Bấm 🎤 và nói một câu tiếng Anh để bắt đầu.');
+
+// ---------- Text to speech ----------
+let enVoice = null;
+function pickVoice() {
+  const voices = speechSynthesis.getVoices();
+  enVoice = voices.find((v) => /en-US/i.test(v.lang)) || voices.find((v) => /^en/i.test(v.lang)) || null;
+}
+if ('speechSynthesis' in window) {
+  pickVoice();
+  speechSynthesis.onvoiceschanged = pickVoice;
+}
+function speak(text) {
+  if (!SET.voice || !('speechSynthesis' in window) || !text) return;
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'en-US';
+    if (enVoice) u.voice = enVoice;
+    u.rate = 0.98;
+    speechSynthesis.speak(u);
+  } catch {}
+}
+
+// ---------- Recording + STT (Groq Whisper) ----------
+let mediaRecorder = null;
+let chunks = [];
+let recording = false;
+const micBtn = $('micBtn');
+const micStatus = $('micStatus');
+
+async function startRec() {
+  if (!hasGroqKey() && !hasClaudeKey()) { openSettings(); return; }
+  if (!hasGroqKey()) {
+    addSysNote('Cần nhập khoá Groq ở Cài đặt để nhận diện giọng nói (STT).');
+    openSettings();
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+    chunks = [];
+    const mime = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '';
+    mediaRecorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    mediaRecorder.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop());
+      onRecordingDone();
+    };
+    mediaRecorder.start();
+    recording = true;
+    micBtn.classList.add('rec');
+    micBtn.textContent = '⏹️';
+    micStatus.textContent = 'Đang nghe... bấm lại để dừng';
+  } catch (err) {
+    addSysNote('Không mở được micro: ' + (err && err.message || err));
+  }
+}
+
+function stopRec() {
+  if (mediaRecorder && recording) {
+    recording = false;
+    micBtn.classList.remove('rec');
+    micBtn.textContent = '🎤';
+    micStatus.textContent = '';
+    mediaRecorder.stop();
+  }
+}
+
+micBtn.onclick = () => { recording ? stopRec() : startRec(); };
+
+async function onRecordingDone() {
+  if (!chunks.length) return;
+  const blob = new Blob(chunks, { type: chunks[0].type || 'audio/webm' });
+  if (blob.size < 800) { addSysNote('Không nghe rõ, thử nói lại.'); return; }
+  micStatus.textContent = 'Đang nhận diện...';
+  micBtn.disabled = true;
+  try {
+    const text = await groqTranscribe(blob);
+    micStatus.textContent = '';
+    if (!text || !text.trim()) {
+      addSysNote('Không nghe rõ, thử nói lại.');
+    } else {
+      await handleUserSpeech(text.trim());
+    }
+  } catch (err) {
+    micStatus.textContent = '';
+    addSysNote('Lỗi nhận diện giọng nói: ' + (err && err.message || err));
+  } finally {
+    micBtn.disabled = false;
+  }
+}
+
+async function groqTranscribe(blob) {
+  const form = new FormData();
+  form.append('file', blob, 'speech.webm');
+  form.append('model', 'whisper-large-v3-turbo');
+  form.append('language', 'en');
+  form.append('response_format', 'text');
+  const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + SET.groqKey },
+    body: form,
+  });
+  if (!res.ok) {
+    const t = await res.text().catch(() => '');
+    throw new Error(groqErrText(res.status, t));
+  }
+  return res.text();
+}
+
+function groqErrText(status, body) {
+  if (status === 401) return 'Khoá Groq không hợp lệ.';
+  if (status === 429) return 'Groq đã hết hạn mức miễn phí tạm thời, thử lại sau.';
+  if (status === 404) return 'Không tìm thấy model Groq, kiểm tra lại tên model ở Cài đặt.';
+  return 'Groq lỗi (' + status + ') ' + (body || '').slice(0, 200);
+}
+
+// ---------- Chat completion ----------
+const SYSTEM_PROMPT = (topic, level) => `Bạn là bạn luyện nói tiếng Anh (AI conversation partner) cho một người Việt đang học tiếng Anh, trình độ: ${level}. ${topic ? 'Chủ đề cuộc trò chuyện: ' + topic + '.' : 'Tự chọn chủ đề đời thường tự nhiên.'}
+Luôn trả lời bằng tiếng Anh tự nhiên như một cuộc trò chuyện thật, ngắn gọn (1-3 câu), phù hợp trình độ người học, có thể hỏi lại hoặc dẫn dắt tiếp câu chuyện.
+Nếu câu người học vừa nói có lỗi ngữ pháp/từ vựng rõ ràng, chỉ ra NGẮN GỌN một lỗi đáng chú ý nhất bằng tiếng Việt (cách sửa + lý do ngắn), nếu câu đã ổn thì bỏ qua không cần chữa.
+Luôn trả lời đúng định dạng 3 dòng sau, không thêm chữ nào khác ngoài 3 dòng này:
+EN: <câu trả lời tiếng Anh>
+VI: <dịch câu trả lời đó sang tiếng Việt>
+FIX: <ghi chú sửa lỗi tiếng Việt ngắn gọn, để trống nếu không có lỗi>`;
+
+function parseReply(raw) {
+  const out = { en: '', vi: '', fix: '' };
+  const lines = raw.split('\n');
+  let cur = null;
+  for (const line of lines) {
+    const m = line.match(/^(EN|VI|FIX):\s?(.*)$/i);
+    if (m) { cur = m[1].toUpperCase(); out[cur.toLowerCase()] = m[2]; }
+    else if (cur) { out[cur.toLowerCase()] += '\n' + line; }
+  }
+  if (!out.en && !out.vi) out.en = raw.trim();
+  return { en: out.en.trim(), vi: out.vi.trim(), fix: out.fix.trim() };
+}
+
+async function handleUserSpeech(text) {
+  HIST.push({ role: 'user', en: text });
+  addBubble('user', text);
+
+  const typing = addTypingBubble();
+  try {
+    const raw = await askAI(text);
+    typing.row.remove();
+    const parsed = parseReply(raw);
+    const { row } = addBubble('assistant', parsed.en || '(...)');
+    if (SET.showVi && parsed.vi) addViLine(row, parsed.vi);
+    if (SET.showFix && parsed.fix) addFixLine(row, parsed.fix);
+    HIST.push({ role: 'assistant', en: parsed.en, vi: parsed.vi, fix: parsed.fix });
+    speak(parsed.en);
+  } catch (err) {
+    typing.row.remove();
+    addSysNote('Lỗi: ' + (err && err.message || err));
+  }
+}
+
+function buildMessages() {
+  const msgs = [];
+  for (const h of HIST) {
+    if (h.role === 'user') msgs.push({ role: 'user', content: h.en });
+    else msgs.push({ role: 'assistant', content: `EN: ${h.en}\nVI: ${h.vi || ''}\nFIX: ${h.fix || ''}` });
+  }
+  return msgs;
+}
+
+async function askAI(_latestText) {
+  const provider = pickProvider();
+  try {
+    if (provider === 'anthropic') return await claudeChat();
+    return await groqChat();
+  } catch (err) {
+    if (SET.aiProvider === 'auto' && provider === 'anthropic' && quotaLike(err) && hasGroqKey()) {
+      groqCooldownUntil = Date.now() + 2 * 60 * 1000;
+      return await groqChat();
+    }
+    throw err;
+  }
+}
+
+async function claudeChat() {
+  if (!hasClaudeKey()) throw new Error('Chưa nhập khoá Claude.');
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': SET.claudeKey,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true',
+    },
+    body: JSON.stringify({
+      model: SET.claudeModel || DEFAULTS.claudeModel,
+      max_tokens: 400,
+      system: SYSTEM_PROMPT(SET.topic, SET.level),
+      messages: buildMessages(),
+    }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    const err = new Error('Claude lỗi (' + res.status + ') ' + (body && body.error && body.error.message || ''));
+    err.status = res.status;
+    throw err;
+  }
+  const data = await res.json();
+  return (data.content || []).map((c) => c.text || '').join('');
+}
+
+async function groqChat() {
+  if (!hasGroqKey()) throw new Error('Chưa nhập khoá Groq.');
+  const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + SET.groqKey },
+    body: JSON.stringify({
+      model: SET.groqModel || DEFAULTS.groqModel,
+      messages: [{ role: 'system', content: SYSTEM_PROMPT(SET.topic, SET.level) }, ...buildMessages()],
+    }),
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    const err = new Error(groqErrText(res.status, body));
+    err.status = res.status;
+    throw err;
+  }
+  const data = await res.json();
+  return data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content || '';
+}
+
+// ---------- PWA service worker ----------
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}
+
+})();
+</script>
+</body>
+</html>
