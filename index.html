@@ -774,7 +774,7 @@ async function claudeChat() {
     },
     body: JSON.stringify({
       model: SET.claudeModel || DEFAULTS.claudeModel,
-      max_tokens: 400,
+      max_tokens: 1024,
       system: SYSTEM_PROMPT(SET.topic, SET.level),
       messages: buildMessages(),
     }),
@@ -796,6 +796,7 @@ async function groqChat() {
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + SET.groqKey },
     body: JSON.stringify({
       model: SET.groqModel || DEFAULTS.groqModel,
+      max_tokens: 1024,
       messages: [{ role: 'system', content: SYSTEM_PROMPT(SET.topic, SET.level) }, ...buildMessages()],
     }),
   });
