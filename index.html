@@ -658,12 +658,17 @@ async function onRecordingDone() {
   }
 }
 
-async function groqTranscribe(blob) {
+// Để Whisper tự nhận diện ngôn ngữ (không ép) thì câu ngắn rất dễ bị đoán
+// nhầm sang hẳn 1 ngôn ngữ khác (không phải Anh/Việt), ra chữ loạn xạ. Học
+// viên chỉ cần 2 ngôn ngữ Anh/Việt, nên gọi Whisper 2 lần CÙNG LÚC, ép cứng
+// từng ngôn ngữ (language='en' và language='vi'), rồi chọn kết quả hợp lý
+// hơn -- đảm bảo luôn ra tiếng Anh hoặc tiếng Việt, không bao giờ ra ngôn
+// ngữ thứ 3.
+async function groqTranscribeOne(blob, lang) {
   const form = new FormData();
   form.append('file', blob, 'speech.webm');
   form.append('model', 'whisper-large-v3-turbo');
-  // Không ép language='en' nữa: để Whisper tự nhận diện, vì học viên có thể
-  // nói tiếng Anh (luyện nói) hoặc tiếng Việt (hỏi/nhờ giải thích) xen kẽ.
+  form.append('language', lang);
   form.append('response_format', 'text');
   const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
     method: 'POST',
@@ -674,7 +679,20 @@ async function groqTranscribe(blob) {
     const t = await res.text().catch(() => '');
     throw new Error(groqErrText(res.status, t));
   }
-  return res.text();
+  return (await res.text()).trim();
+}
+
+async function groqTranscribe(blob) {
+  const [enText, viText] = await Promise.all([
+    groqTranscribeOne(blob, 'en'),
+    groqTranscribeOne(blob, 'vi'),
+  ]);
+  // Ép ngôn ngữ 'vi' lên audio thật sự là tiếng Việt sẽ ra chữ có dấu rõ
+  // ràng; ép 'vi' lên audio tiếng Anh thường ra chữ không dấu/lộn xộn. Dùng
+  // mật độ dấu tiếng Việt để quyết định chọn bản nào.
+  const viDiacriticCount = (viText.match(new RegExp(VI_DIACRITICS, 'gi')) || []).length;
+  const looksVietnamese = viDiacriticCount >= 2 || (viDiacriticCount >= 1 && viText.split(/\s+/).length <= 6);
+  return looksVietnamese ? viText : (enText || viText);
 }
 
 function groqErrText(status, body) {
