@@ -575,7 +575,22 @@ function stopRec(userEnded) {
   }
 }
 
-micBtn.onclick = () => { recording ? stopRec(true) : startRec(); };
+// Safari chỉ cho phát âm thanh (kể cả giọng đọc) khi bắt nguồn trực tiếp từ
+// một lần bấm của người dùng. speak() của mình lại được gọi sau khi chờ
+// ghi âm + gọi API (bất đồng bộ) nên dễ bị chặn âm thầm. "Mở khoá" ngay
+// trong lúc bấm mic (gesture thật) bằng một utterance rỗng, một lần duy
+// nhất, để các lần đọc to sau đó (dù gọi từ code bất đồng bộ) vẫn phát được.
+let speechUnlocked = false;
+function unlockSpeech() {
+  if (speechUnlocked || !('speechSynthesis' in window)) return;
+  speechUnlocked = true;
+  try { speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch {}
+}
+
+micBtn.onclick = () => {
+  unlockSpeech();
+  recording ? stopRec(true) : startRec();
+};
 
 async function onRecordingDone() {
   if (!chunks.length) { setState('idle', sessionOn ? 'Bấm 🎤 để nói tiếp' : 'Bấm 🎤 để bắt đầu nói chuyện'); return; }
