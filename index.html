@@ -204,11 +204,11 @@
       <input type="checkbox" class="sw" id="setShowFix" checked />
     </div>
 
-    <label>AI trả lời / nhận diện giọng nói</label>
+    <label>AI trả lời (phần nhận diện giọng nói luôn dùng Groq, xem bên dưới)</label>
     <select id="setAiProvider">
       <option value="auto">Tự động (ưu tiên Claude, hết hạn mức thì chuyển Groq)</option>
-      <option value="anthropic">Chỉ dùng Claude</option>
-      <option value="groq">Chỉ dùng Groq</option>
+      <option value="anthropic">Chỉ dùng Claude để trả lời</option>
+      <option value="groq">Chỉ dùng Groq để trả lời</option>
     </select>
 
     <div id="anBox">
@@ -220,10 +220,10 @@
     </div>
 
     <div id="groqBox">
-      <label>Khoá API Groq (miễn phí)</label>
+      <label>Khoá API Groq (miễn phí, BẮT BUỘC)</label>
       <input type="password" id="setGroqKey" placeholder="gsk_..." autocomplete="off" />
-      <div class="hint">Lấy miễn phí ở console.groq.com/keys. Dùng cho cả nhận diện giọng nói (Whisper) lẫn trả lời khi chọn Groq.</div>
-      <label>Model trò chuyện Groq</label>
+      <div class="hint">Lấy miễn phí ở console.groq.com/keys. Claude không nhận diện được giọng nói — khoá Groq này luôn cần có để nghe bạn nói, dù chọn Claude hay Groq để trả lời ở trên.</div>
+      <label>Model trò chuyện Groq (chỉ dùng khi chọn Groq để trả lời ở trên)</label>
       <input type="text" id="setGroqModel" placeholder="openai/gpt-oss-120b" />
     </div>
 
@@ -293,7 +293,7 @@ function pickProvider() {
 function refreshProviderBoxes() {
   const p = $('setAiProvider').value;
   $('anBox').classList.toggle('hidden', p === 'groq');
-  $('groqBox').classList.toggle('hidden', p === 'anthropic');
+  // groqBox luôn hiện: khoá Groq bắt buộc cho nhận diện giọng nói dù chọn provider nào để trả lời
 }
 
 function openSettings() {
@@ -314,10 +314,13 @@ function openSettings() {
 function closeSettings() { $('setModal').classList.add('hidden'); }
 
 function renderKeyStatus() {
-  const ok = hasClaudeKey() || hasGroqKey();
-  $('keyStatus').innerHTML = ok
-    ? '<span class="status-ok">✓ Đã có khoá, sẵn sàng luyện nói.</span>'
-    : '<span class="status-bad">⚠ Chưa có khoá API nào — nhập ít nhất một khoá (Groq miễn phí) để dùng được.</span>';
+  if (!hasGroqKey()) {
+    $('keyStatus').innerHTML = '<span class="status-bad">⚠ Thiếu khoá Groq — bắt buộc phải có để nghe/nhận diện giọng nói, dù bạn chọn Claude hay Groq để trả lời.</span>';
+  } else if (SET.aiProvider === 'anthropic' && !hasClaudeKey()) {
+    $('keyStatus').innerHTML = '<span class="status-bad">⚠ Đã chọn "Chỉ dùng Claude để trả lời" nhưng chưa nhập khoá Claude.</span>';
+  } else {
+    $('keyStatus').innerHTML = '<span class="status-ok">✓ Đã có khoá, sẵn sàng luyện nói.</span>';
+  }
 }
 
 $('btnSettings').onclick = openSettings;
@@ -355,7 +358,7 @@ function updateTopicTag() {
 }
 updateTopicTag();
 
-if (!hasClaudeKey() && !hasGroqKey()) {
+if (!hasGroqKey()) {
   setTimeout(openSettings, 300);
 }
 
