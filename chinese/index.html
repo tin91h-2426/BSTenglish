@@ -170,7 +170,7 @@ summary{font-weight:650;min-height:32px;display:flex;align-items:center}
     <p class="note">Lấy key miễn phí ở aistudio.google.com. Thứ tự nghe: Groq Whisper → Gemini → Safari. Lưu ý: với gói miễn phí, Google có thể dùng âm thanh gửi lên để cải thiện sản phẩm; họp có thông tin nhạy cảm thì để trống ô này hoặc bật trả phí cho Gemini.</p>
     <p class="note">Key chỉ lưu trên máy này, không có trong file xuất ra.</p></div>
   <div class="fld"><label for="spd">Tốc độ dịch</label>
-    <select id="spd"><option value="">Tự chọn (có Gemini key → Trực tiếp, không có → Siêu nhanh)</option><option value="live">⚡ Trực tiếp – Gemini Live dịch ngay khi đang nói (cần Gemini key)</option><option value="fast">Siêu nhanh – câu ngắn, dịch bằng Groq trước</option><option value="normal">Chuẩn – câu dài hơn, chính xác nhất, chậm hơn</option></select>
+    <select id="spd"><option value="">Siêu nhanh (mặc định) – Groq nghe và dịch, khoảng 1 giây mỗi câu</option><option value="fast">Siêu nhanh – câu ngắn, dịch bằng Groq trước</option><option value="live">Thử nghiệm: Gemini Live (chưa ổn định, có thể rất chậm)</option><option value="normal">Chuẩn – câu dài hơn, chính xác nhất, chậm hơn</option></select>
     <p class="note">Trực tiếp: âm thanh gửi liên tục cho Gemini, chốt câu là có bản dịch ngay. Gemini lỗi/hết lượt thì tự dùng Groq + Claude như thường, không mất câu.</p>
     <label for="glm" style="margin-top:6px;font-weight:400">Model Gemini Live (để trống = tự chọn)</label><input id="glm" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="gemini-live-2.5-flash-preview"></div>
   <div class="fld"><label for="mode">Chế độ dịch</label>
@@ -249,7 +249,7 @@ const toSimp=s=>Array.from(String(s||'')).map(c=>TS.get(c)||c).join('');
 
 /* ---------- Cài đặt (máy này) ---------- */
 const LS={get:(k,d)=>{try{const v=localStorage.getItem('bstc.'+k);return v==null?d:JSON.parse(v);}catch(e){return d;}},set:(k,v)=>{try{localStorage.setItem('bstc.'+k,JSON.stringify(v));}catch(e){}}};
-const CFG=Object.assign({mode:'auto',cm:'claude-haiku-5-5',wm:'whisper-large-v3',dual:true,merge:false,gap:.35,spd:'',glm:'',py:true,sens:-42,fs:1,simC:false,simGT:false,simGS:false,simGM:false},LS.get('cfg',{}));if(CFG.gapV!==3){CFG.gap=.35;CFG.spd='';CFG.gapV=3;LS.set('cfg',CFG);}
+const CFG=Object.assign({mode:'auto',cm:'claude-haiku-5-5',wm:'whisper-large-v3',dual:true,merge:false,gap:.35,spd:'',glm:'',py:true,sens:-42,fs:1,simC:false,simGT:false,simGS:false,simGM:false},LS.get('cfg',{}));if(CFG.gapV!==4){CFG.gap=.35;CFG.spd='';CFG.gapV=4;LS.set('cfg',CFG);}
 const saveCfg=()=>LS.set('cfg',CFG);
 const key=k=>{try{return localStorage.getItem('bstc.key.'+k)||'';}catch(e){return '';}};
 const setKey=(k,v)=>{try{if(v)localStorage.setItem('bstc.key.'+k,v);else localStorage.removeItem('bstc.key.'+k);}catch(e){}};
@@ -342,7 +342,7 @@ const FRAME=2048, PRE_FR=12, START_FR=3, MINVOICED=8;
 // để bản dịch chạy theo người nói thay vì chờ họ im lặng
 const SOFTFR=4;
 // Tốc độ (CFG.spd): live = Gemini Live dịch trực tiếp; fast = câu ngắn + dịch bằng Groq trước; normal = như v1.4
-const spd=()=>CFG.spd||(key('gemini')?'live':'fast');
+const spd=()=>CFG.spd||'fast';
 const SOFTSEC_=()=>spd()==='normal'?2:1, MAXSEC_=()=>spd()==='normal'?5:spd()==='live'?3:2.5;
 const MAXSEC=5;
 // khoảng lặng để chốt câu (giây, CFG.gap) đổi ra số khung theo tần số mẫu thật của micro
@@ -634,8 +634,13 @@ async function claude(sys,u,maxT,onDelta){
     if(stop==='refusal')throw new ApiErr('Claude',200,'bad','Claude từ chối dịch câu này');return out.trim();}
   const j=await r.json();if(j.stop_reason==='refusal')throw new ApiErr('Claude',200,'bad','Claude từ chối dịch câu này');
   return (j.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('').trim();}
-const GMODELS=['qwen/qwen3-32b','openai/gpt-oss-120b','llama-3.3-70b-versatile'];
-const GEXTRA={'qwen/qwen3-32b':{reasoning_effort:'none'},'openai/gpt-oss-120b':{reasoning_effort:'low'}};
+// Groq hay gỡ model cũ (12/2026: qwen3-32b, llama-3.3-70b đã mất → mọi câu dồn vào 1 model, dính 8000 token/phút). Danh sách tự lọc theo /models (groqModels)
+const GMODELS=['openai/gpt-oss-120b','openai/gpt-oss-20b','qwen/qwen3.8-27b'];
+const GEXTRA={'openai/gpt-oss-120b':{reasoning_effort:'low'},'openai/gpt-oss-20b':{reasoning_effort:'low'}};
+async function groqModels(){const k=key('groq');if(!k||!navigator.onLine)return;try{const r=await tfetch('https://api.groq.com/openai/v1/models',{headers:{Authorization:'Bearer '+k}},6000);if(!r.ok)return;
+    const ids=((await r.json()).data||[]).filter(m=>m.active!==false).map(m=>m.id);if(!ids.length)return;const chat=ids.filter(x=>!/whisper|guard|orpheus|tts|allam|compound|embed/i.test(x));
+    const keep=GMODELS.filter(m=>ids.includes(m));chat.forEach(m=>{if(!keep.includes(m)&&/gpt-oss|qwen|llama|kimi|deepseek|gemma/i.test(m))keep.push(m);});
+    if(keep.length){GMODELS.length=0;keep.forEach(m=>GMODELS.push(m));}}catch(e){}}
 async function groqChat(sys,u,onDelta){
   if(CFG.simGT)throw new ApiErr('Groq',429,'quota','(giả lập) Groq dịch hết hạn mức',600);
   const k=key('groq');if(!k)throw new ApiErr('Groq',401,'key','Chưa có Groq key');
@@ -644,6 +649,7 @@ async function groqChat(sys,u,onDelta){
   for(const m of GMODELS){if((S.groqDead[m]||0)>Date.now())continue;
     for(let extra=1;extra>=0;extra--){const body=Object.assign({model:m,temperature:0.2,max_completion_tokens:1024,messages:[{role:'system',content:sys},{role:'user',content:u}]},extra?GEXTRA[m]||{}:{},onDelta?{stream:true}:{});
       let r;try{r=await tfetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+k,'content-type':'application/json'},body:JSON.stringify(body)},4000);}catch(e){if(e.slow){last=new ApiErr('Groq',0,'rate','Groq trả lời quá chậm',1);break;}throw new ApiErr('Groq',0,'net','Không gọi được Groq (mạng)');}
+      if(r.ok){const rem=+r.headers.get('x-ratelimit-remaining-tokens'),rq=+r.headers.get('x-ratelimit-remaining-requests');if((rem>0&&rem<1500)||(rq>0&&rq<3)||r.headers.get('x-ratelimit-remaining-tokens')==='0'){const rs=String(r.headers.get('x-ratelimit-reset-tokens')||'');const mm=/([\d.]+)m(?!s)/.exec(rs),ss=/([\d.]+)s/.exec(rs);S.groqDead[m]=Date.now()+Math.min(60,Math.max(3,(mm?+mm[1]*60:0)+(ss?+ss[1]:0)))*1000;}}
       if(r.ok&&onDelta&&r.body&&/event-stream/.test(r.headers.get('content-type')||'')){let out='',buf='';const rd=r.body.getReader(),dec=new TextDecoder();
         try{for(;;){const {done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;
           while((i=buf.indexOf('\n'))>=0){const ln=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!ln.startsWith('data:'))continue;const dl=ln.slice(5).trim();if(dl==='[DONE]')continue;
@@ -669,6 +675,9 @@ async function viaClaude(l,onP){const t=await claude(SYS,userMsg(l),0,onP?(x=>on
 function partial(l,by){let raf=0,last='',off=false;const fn=t=>{last=t;if(raf||off)return;raf=requestAnimationFrame(()=>{raf=0;if(!last||off)return;const c=setTr(Object.assign({},l,{status:'done',by:by||'claude'}),last);upLine(c);});};fn.stop=()=>{off=true;};return fn;}
 async function viaGroq(l,onP){const t=await groqChat(SYS,userMsg(l),onP?(x=>{if(/<think>/i.test(x)&&!/<\/think>/i.test(x))return;onP(clean(x,l.src));}):null);return clean(t,l.src);}
 async function switchToGroq(reason){if(CFG.mode!=='auto')return;await setProv('groq',reason,false);toast('Claude hết hạn mức – chuyển sang dịch bằng Groq');}
+// đo độ giật của trang (timer trễ): nếu máy bị nghẽn thì mọi lượt gọi mạng đều có vẻ chậm
+let LAGT=Date.now(),LAGS=[];setInterval(()=>{const n=Date.now(),d=n-LAGT-250;LAGT=n;LAGS.push([n,Math.max(0,d)]);while(LAGS.length&&n-LAGS[0][0]>20000)LAGS.shift();},250);
+const lagSince=t=>LAGS.filter(x=>x[0]>=t).reduce((a,x)=>a+x[1],0);
 async function doTranslate(l){status('Đang dịch…','busy');const t0=Date.now();const use=CFG.mode==='groq'?'groq':CFG.mode==='claude'?'claude':(spd()!=='normal'&&key('groq')&&GMODELS.some(m=>(S.groqDead[m]||0)<=Date.now()))?'groq-fast':S.prov.cur;let tr='',by='',pp=null;
   if(use==='claude'){
     for(let tries=0;;tries++){try{pp=partial(l);tr=await viaClaude(l,pp);by='claude';break;}catch(e){pp.stop();upLine(l);
@@ -680,10 +689,19 @@ async function doTranslate(l){status('Đang dịch…','busy');const t0=Date.now
       else if(CFG.mode==='claude')throw e;
       pp=partial(l,'groq');tr=await viaGroq(l,pp);by='groq';break;}}}
   else if(use!=='groq-fast'){pp=partial(l,'groq');try{tr=await viaGroq(l,pp);}catch(e){pp.stop();upLine(l);throw e;}by='groq';}
-  else{pp=partial(l,'groq');try{tr=await viaGroq(l,pp);by='groq';}catch(e){pp.stop();upLine(l);if(e.kind==='net'||!key('claude'))throw e;pp=partial(l);try{tr=await viaClaude(l,pp);}catch(e2){pp.stop();upLine(l);throw e2;}by='claude';}}
+  else{// Groq trước; 1,5 s chưa ra chữ nào (hoặc Groq lỗi) thì gọi thêm Claude song song, ai xong trước lấy người đó
+    pp=partial(l,'groq');let got=false,tm=null;const pc=partial(l);
+    const g=viaGroq(l,x=>{got=true;pp(x);}).then(t=>{if(!t)throw new ApiErr('Groq',200,'bad','Bản dịch trống');return {t,by:'groq'};});
+    try{let res;
+      if(!key('claude'))res=await g;
+      else{const c=new Promise((ok,no)=>{let on=false;const go=()=>{if(on)return;on=true;viaClaude(l,x=>{if(!got)pc(x);}).then(t=>t?ok({t,by:'claude'}):no(new ApiErr('Claude',200,'bad','Bản dịch trống')),no);};
+          tm=setTimeout(()=>{if(!got)go();},1500);g.catch(e=>{if(e.kind==='net')no(e);else go();});});
+        try{res=await Promise.any([g,c]);}catch(e){throw (e.errors&&e.errors[e.errors.length-1])||e;}}
+      tr=res.t;by=res.by;}
+    catch(e){pp.stop();pc.stop();upLine(l);throw e;}finally{clearTimeout(tm);pc.stop();}}
   if(pp)pp.stop();
   if(!tr)throw new ApiErr(by==='groq'?'Groq':'Claude',200,'bad','Bản dịch trống');
-  setTr(l,tr);Object.assign(l,{by,status:'done'});if(l.ce&&!l.lat){l.lat=Math.round((Date.now()-l.ce)/100)/10;if(l.s0&&l.s1){const f=x=>String(Math.round(x/100)/10).replace('.',',');l.latd='chờ '+f(l.s0-l.ce+Math.max(0,t0-l.s1))+' · nghe '+f(l.s1-l.s0)+' · dịch '+f(Date.now()-t0);}}delete l.redo;await saveLine(l);S.errs.tr='';banners();}
+  setTr(l,tr);Object.assign(l,{by,status:'done'});if(l.ce&&!l.lat){l.lat=Math.round((Date.now()-l.ce)/100)/10;if(l.s0&&l.s1){const f=x=>String(Math.round(x/100)/10).replace('.',',');l.latd='chờ '+f(l.s0-l.ce+Math.max(0,t0-l.s1))+' · nghe '+f(l.s1-l.s0)+' · dịch '+f(Date.now()-t0);const lg=lagSince(l.ce);if(lg>500)l.latd+=' · máy giật '+f(lg);}}delete l.redo;await saveLine(l);S.errs.tr='';banners();}
 
 /* ---------- Hàng đợi: chuyển chữ trước, dịch sau, không bao giờ bỏ câu ---------- */
 // 2 làn, mỗi làn chạy tối đa PAR câu cùng lúc: nói liên tục ra câu nhanh hơn một lượt gọi mạng, chạy lần lượt sẽ dồn hàng và trễ dần
@@ -811,7 +829,7 @@ $('#newS').onclick=newSess;
 
 /* ---------- Tự cập nhật bản mới ---------- */
 // version.json đổi mỗi lần phát hành. Không nghe → tải lại ngay. Đang nghe → không cắt ngang, chờ lúc tạm dừng / kết thúc / về danh sách.
-const APPV='v1.11';let swReg=null;
+const APPV='v1.12';let swReg=null;
 async function checkUpd(){if(!navigator.onLine||S.upd)return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=(await r.json()).v;
   if(v&&v!==APPV){S.upd=v;try{swReg&&await swReg.update();}catch(e){}updNow();}}catch(e){}}
 function updNow(){if(!S.upd)return;if(S.run==='running'){banners();return;}location.reload();}
@@ -823,7 +841,7 @@ function openSet(){$('#ver').textContent='BSTchinese · Phiên bản '+APPV;$('#
   $('#setS').hidden=false;}
 $('#hSet').onclick=openSet;
 $('#setX').onclick=()=>{setKey('groq',$('#kG').value.trim());setKey('claude',$('#kC').value.trim());setKey('gemini',$('#kM').value.trim());$('#setS').hidden=true;S.trBlock=S.sttBlock=0;banners();pump();};
-$('#kG').onchange=()=>setKey('groq',$('#kG').value.trim());$('#kM').onchange=()=>setKey('gemini',$('#kM').value.trim());$('#kC').onchange=()=>setKey('claude',$('#kC').value.trim());
+$('#kG').onchange=()=>{setKey('groq',$('#kG').value.trim());groqModels();};$('#kM').onchange=()=>setKey('gemini',$('#kM').value.trim());$('#kC').onchange=()=>setKey('claude',$('#kC').value.trim());
 $('#eG').onclick=()=>{const i=$('#kG');i.type=i.type==='password'?'text':'password';$('#eG').textContent=i.type==='password'?'Hiện':'Ẩn';};
 $('#eC').onclick=()=>{const i=$('#kC');i.type=i.type==='password'?'text':'password';$('#eC').textContent=i.type==='password'?'Hiện':'Ẩn';};
 $('#xG').onclick=()=>{if(confirm('Xóa Groq key khỏi máy này?')){$('#kG').value='';setKey('groq','');$('#rG').textContent='Đã xóa.';}};
@@ -864,7 +882,7 @@ document.querySelectorAll('.sheet').forEach(s=>s.addEventListener('click',e=>{if
   const ss=(await all('sessions')).sort((a,b)=>b.start-a.start);const live=ss.find(s=>s.state==='running'||s.state==='paused');
   if(live)openSess(live.id);else{show('#home');renderHome();}
   if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{swReg=r;}).catch(()=>{});
-  setTimeout(checkUpd,3000);setInterval(checkUpd,3*60e3);
+  setTimeout(checkUpd,3000);setInterval(checkUpd,3*60e3);groqModels();setInterval(groqModels,30*60e3);
   pump();})();
 })();
 </script>
