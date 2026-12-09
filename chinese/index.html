@@ -300,7 +300,7 @@ const LBL={vi:'VI → 中',zh:'中 → VI'};
 function lineHTML(l){const q=S.q;const hl=s=>{const e=esc(s);if(!q)return e;const i=e.toLowerCase().indexOf(esc(q).toLowerCase());return i<0?e:e.slice(0,i)+'<mark>'+e.slice(i,i+esc(q).length)+'</mark>'+e.slice(i+esc(q).length);};
   let stx='';if(l.status==='live'&&!l.tr)stx='⚡ đang dịch…';else if(l.status==='stt')stx='⏳ đang chuyển chữ…';else if(l.status==='untr')stx='⏳ chưa dịch'+(S.errs.tr?' – sẽ tự dịch lại':'');else if(l.status==='err')stx='⚠ '+(l.note||'không nhận được chữ');
   const by=l.status==='edited'?'✍️ sửa tay':l.by==='claude'?'Ⓒ Claude':l.by==='groq'?'Ⓖ Groq':l.by==='gemini'?'⚡ Gemini':'';
-  return '<div class="h"><span class="tg">'+(l.src?LBL[l.src]:'…')+'</span><span>'+hms(l.t)+'</span>'+(l.via==='safari'?'<span>· Safari</span>':l.via==='gemini'?'<span>· Gemini</span>':'')+(l.lat?'<span>⏱ '+String(l.lat).replace('.',',')+' s</span>':'')+'<span class="by">'+by+(l.redo?' ↻':'')+'</span></div>'+
+  return '<div class="h"><span class="tg">'+(l.src?LBL[l.src]:'…')+'</span><span>'+hms(l.t)+'</span>'+(l.via==='safari'?'<span>· Safari</span>':l.via==='gemini'?'<span>· Gemini</span>':'')+(l.lat?'<span>⏱ '+String(l.lat).replace('.',',')+' s'+(l.latd&&l.lat>=3?' ('+l.latd+')':'')+'</span>':'')+'<span class="by">'+by+(l.redo?' ↻':'')+'</span></div>'+
     (l.orig?'<div class="o">'+hl(l.orig)+'</div>':'')+(l.tr?'<div class="t">'+hl(l.tr)+'</div>':'')+(l.py&&CFG.py?'<div class="py">'+esc(l.py)+'</div>':'')+(stx?'<div class="st">'+stx+'</div>':'');}
 function renderList(toEnd){const q=(S.q||'').toLowerCase();list.textContent='';
   const ls=q?S.lines.filter(l=>(l.orig||'').toLowerCase().includes(q)||(l.tr||'').toLowerCase().includes(q)):S.lines;
@@ -518,14 +518,16 @@ async function whisper(wav,lang,prompt){
   const k=key('groq');if(!k)throw new ApiErr('Groq Whisper',401,'key','Chưa có Groq key');
   const order=spd()==='normal'?[CFG.wm||'whisper-large-v3']:['whisper-large-v3-turbo'];WMODELS.forEach(x=>{if(!order.includes(x))order.push(x);});
   const ms=order.filter(x=>(S.wDead[x]||0)<=Date.now());if(!ms.length)throw new ApiErr('Groq Whisper',429,'rate','Groq Whisper giới hạn tốc độ (mọi model)',Math.max(1,Math.ceil((Math.min(...order.map(x=>S.wDead[x]||0))-Date.now())/1000)));
-  let last=null;for(const mdl of ms){try{return await whisper1(wav,lang,prompt,k,mdl);}catch(e){last=e;if(e.kind==='rate'||e.kind==='quota'){S.wDead[mdl]=Date.now()+(e.kind==='quota'?Math.max(600,e.retry||600):Math.max(3,e.retry||8))*1000;continue;}throw e;}}
+  let last=null;for(const mdl of ms){try{return await whisper1(wav,lang,prompt,k,mdl);}catch(e){last=e;if(e.kind==='slow')continue;if(e.kind==='rate'||e.kind==='quota'){S.wDead[mdl]=Date.now()+(e.kind==='quota'?Math.max(600,e.retry||600):Math.max(3,e.retry||8))*1000;continue;}throw e;}}
   throw last;}
+// fetch có hạn giờ (tới khi có phản hồi đầu): mạng di động treo thì bỏ, thử đường khác thay vì chờ vô hạn
+async function tfetch(u,o,ms){const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),ms);try{return await fetch(u,Object.assign({signal:ac.signal},o));}catch(e){if(ac.signal.aborted){const x=new Error('slow');x.slow=true;throw x;}throw e;}finally{clearTimeout(tm);}}
 const WMODELS=['whisper-large-v3-turbo','whisper-large-v3'];
 async function whisper1(wav,lang,prompt,k,mdl){
   const f=new FormData();f.append('file',new Blob([wav],{type:'audio/wav'}),'a.wav');f.append('model',mdl);f.append('response_format','verbose_json');f.append('temperature','0');
   if(lang)f.append('language',lang);
   if(prompt)f.append('prompt',prompt);
-  let r;try{r=await fetch('https://api.groq.com/openai/v1/audio/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+k},body:f});}catch(e){throw new ApiErr('Groq Whisper',0,'net','Không gọi được Groq (mạng)');}
+  let r;try{r=await tfetch('https://api.groq.com/openai/v1/audio/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+k},body:f},5000);}catch(e){throw new ApiErr('Groq Whisper',0,e.slow?'slow':'net',e.slow?'Groq Whisper trả lời quá chậm':'Không gọi được Groq (mạng)');}
   if(!r.ok){const {m}=await readErr(r);const ra=+r.headers.get('retry-after')||0;
     if(r.status===401||r.status===403)throw new ApiErr('Groq Whisper',r.status,'key','Groq key sai hoặc không có quyền: '+m);
     if(r.status===429){const long=/per day|per hour|ASD|ASH|audio seconds/i.test(m)||ra>60;throw new ApiErr('Groq Whisper',429,long?'quota':'rate',(long?'Groq Whisper hết hạn mức: ':'Groq Whisper giới hạn tốc độ: ')+m,ra);}
@@ -572,13 +574,13 @@ async function gemini(wav,forced){if(CFG.simGM)throw new ApiErr('Gemini',429,'qu
   let j;try{j=JSON.parse(o.text);}catch(e){j={lang:'',text:o.text};}return j;}
 async function gemPing(){const o=await gemCall({contents:[{role:'user',parts:[{text:'Reply with OK.'}]}],generationConfig:{maxOutputTokens:8}});return o.m;}
 const gemOK=()=>!!key('gemini')&&Date.now()>=(S.gemUntil||0);
-async function doSTT(ch){const l=await get('lines',ch.lineId)||{id:ch.lineId,sid:ch.sid,t:ch.t,status:'stt'};
+async function doSTT(ch){const l=await get('lines',ch.lineId)||{id:ch.lineId,sid:ch.sid,t:ch.t,status:'stt'};const s0=Date.now();
   status('Đang chuyển chữ…','busy');
   const wBusy=WMODELS.every(x=>(S.wDead[x]||0)>Date.now());
   if(S.stt.mode==='gemini'||(wBusy&&gemOK())){const g=await gemini(ch.wav,ch.forced);let tx=String(g.text||'').trim();
     if(!tx||g.lang==='none'||HALLU.test(tx)){await del('chunks',ch.id);await del('lines',l.id);S.lines=S.lines.filter(x=>x.id!==l.id);const e=document.getElementById('L'+l.id);if(e)e.remove();return;}
     const src=ch.forced||(g.lang==='zh'||g.lang==='vi'?g.lang:langOf(tx,'')||'vi');if(src==='zh')tx=toSimp(tx);
-    Object.assign(l,{src,orig:tx,origRaw:g.text,status:'untr',via:'gemini'});upLine(l);const w=put('lines',l).then(()=>del('chunks',ch.id));trNow(l);await w;return;}
+    Object.assign(l,{src,orig:tx,origRaw:g.text,status:'untr',via:'gemini',s0,s1:Date.now()});upLine(l);const w=put('lines',l).then(()=>del('chunks',ch.id));trNow(l);await w;return;}
   let j=null,src=null;
   if(ch.forced){j=await whisper(ch.wav,ch.forced,hint(ch.forced,l.id));src=ch.forced;}
   else if(CFG.dual&&spd()==='normal'&&Date.now()>=(S.dualOff||0)){
@@ -592,7 +594,7 @@ async function doSTT(ch){const l=await get('lines',ch.lineId)||{id:ch.lineId,sid
   let tx=(j.text||'').trim();
   if(!tx||HALLU.test(tx)||NOSP(j)>0.7){await del('chunks',ch.id);await del('lines',l.id);S.lines=S.lines.filter(x=>x.id!==l.id);const e=document.getElementById('L'+l.id);if(e)e.remove();return;}
   if(src==='zh')tx=toSimp(tx);
-  Object.assign(l,{src,orig:tx,origRaw:j.text,status:'untr',via:'whisper'});upLine(l);const w=put('lines',l).then(()=>del('chunks',ch.id));trNow(l);await w;}
+  Object.assign(l,{src,orig:tx,origRaw:j.text,status:'untr',via:'whisper',s0,s1:Date.now()});upLine(l);const w=put('lines',l).then(()=>del('chunks',ch.id));trNow(l);await w;}
 
 /* ---------- Dịch: một prompt chung cho Claude và Groq ---------- */
 const SYS=`You are a live conversation interpreter on a construction site between a Vietnamese engineer and Chinese partners.
@@ -610,8 +612,8 @@ function clean(t,src){t=String(t||'').replace(/<think>[\s\S]*?<\/think>/gi,'').r
 async function claude(sys,u,maxT,onDelta){
   if(CFG.simC)throw new ApiErr('Claude',400,'quota','(giả lập) Your credit balance is too low');
   const k=key('claude');if(!k)throw new ApiErr('Claude',401,'key','Chưa có Claude key');
-  let r;try{r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':k,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
-    body:JSON.stringify(Object.assign({model:CFG.cm,max_tokens:maxT||1024,system:sys,output_config:{effort:'low'},messages:[{role:'user',content:u}]},onDelta?{stream:true}:{}))});}
+  let r;try{r=await tfetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':k,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+    body:JSON.stringify(Object.assign({model:CFG.cm,max_tokens:maxT||1024,system:sys,output_config:{effort:'low'},messages:[{role:'user',content:u}]},onDelta?{stream:true}:{}))},6000);}
   catch(e){throw new ApiErr('Claude',0,'net','Không gọi được Claude (mạng)');}
   if(!r.ok){const {j,m}=await readErr(r);const ty=(j&&j.error&&j.error.type)||'';const ra=+r.headers.get('retry-after')||0;
     if(r.status===401||ty==='authentication_error')throw new ApiErr('Claude',401,'key','Claude key sai hoặc đã bị thu hồi');
@@ -641,7 +643,7 @@ async function groqChat(sys,u,onDelta){
   for(let pass=0;pass<3;pass++){if(pass){if(!busy||key('claude')&&CFG.mode!=='groq')break;await sleep(busy*1000);busy=0;}
   for(const m of GMODELS){if((S.groqDead[m]||0)>Date.now())continue;
     for(let extra=1;extra>=0;extra--){const body=Object.assign({model:m,temperature:0.2,max_completion_tokens:1024,messages:[{role:'system',content:sys},{role:'user',content:u}]},extra?GEXTRA[m]||{}:{},onDelta?{stream:true}:{});
-      let r;try{r=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+k,'content-type':'application/json'},body:JSON.stringify(body)});}catch(e){throw new ApiErr('Groq',0,'net','Không gọi được Groq (mạng)');}
+      let r;try{r=await tfetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+k,'content-type':'application/json'},body:JSON.stringify(body)},4000);}catch(e){if(e.slow){last=new ApiErr('Groq',0,'rate','Groq trả lời quá chậm',1);break;}throw new ApiErr('Groq',0,'net','Không gọi được Groq (mạng)');}
       if(r.ok&&onDelta&&r.body&&/event-stream/.test(r.headers.get('content-type')||'')){let out='',buf='';const rd=r.body.getReader(),dec=new TextDecoder();
         try{for(;;){const {done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;
           while((i=buf.indexOf('\n'))>=0){const ln=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!ln.startsWith('data:'))continue;const dl=ln.slice(5).trim();if(dl==='[DONE]')continue;
@@ -667,12 +669,12 @@ async function viaClaude(l,onP){const t=await claude(SYS,userMsg(l),0,onP?(x=>on
 function partial(l,by){let raf=0,last='',off=false;const fn=t=>{last=t;if(raf||off)return;raf=requestAnimationFrame(()=>{raf=0;if(!last||off)return;const c=setTr(Object.assign({},l,{status:'done',by:by||'claude'}),last);upLine(c);});};fn.stop=()=>{off=true;};return fn;}
 async function viaGroq(l,onP){const t=await groqChat(SYS,userMsg(l),onP?(x=>{if(/<think>/i.test(x)&&!/<\/think>/i.test(x))return;onP(clean(x,l.src));}):null);return clean(t,l.src);}
 async function switchToGroq(reason){if(CFG.mode!=='auto')return;await setProv('groq',reason,false);toast('Claude hết hạn mức – chuyển sang dịch bằng Groq');}
-async function doTranslate(l){status('Đang dịch…','busy');const use=CFG.mode==='groq'?'groq':CFG.mode==='claude'?'claude':(spd()!=='normal'&&key('groq')&&GMODELS.some(m=>(S.groqDead[m]||0)<=Date.now()))?'groq-fast':S.prov.cur;let tr='',by='',pp=null;
+async function doTranslate(l){status('Đang dịch…','busy');const t0=Date.now();const use=CFG.mode==='groq'?'groq':CFG.mode==='claude'?'claude':(spd()!=='normal'&&key('groq')&&GMODELS.some(m=>(S.groqDead[m]||0)<=Date.now()))?'groq-fast':S.prov.cur;let tr='',by='',pp=null;
   if(use==='claude'){
     for(let tries=0;;tries++){try{pp=partial(l);tr=await viaClaude(l,pp);by='claude';break;}catch(e){pp.stop();upLine(l);
       if(e.kind==='net')throw e;
       if(e.kind==='rate'){S.claude429=S.claude429.filter(x=>Date.now()-x<180e3);S.claude429.push(Date.now());
-        if(tries<2&&e.retry<=15&&S.claude429.length<3){await sleep(e.retry*1000);continue;}
+        if(spd()==='normal'&&tries<2&&e.retry<=15&&S.claude429.length<3){await sleep(e.retry*1000);continue;}
         if(CFG.mode==='claude')throw e;await switchToGroq('Claude bị giới hạn tốc độ quá lâu');}
       else if(e.kind==='key'||e.kind==='quota'){if(CFG.mode==='claude')throw e;await switchToGroq(e.message);}
       else if(CFG.mode==='claude')throw e;
@@ -681,7 +683,7 @@ async function doTranslate(l){status('Đang dịch…','busy');const use=CFG.mod
   else{pp=partial(l,'groq');try{tr=await viaGroq(l,pp);by='groq';}catch(e){pp.stop();upLine(l);if(e.kind==='net'||!key('claude'))throw e;pp=partial(l);try{tr=await viaClaude(l,pp);}catch(e2){pp.stop();upLine(l);throw e2;}by='claude';}}
   if(pp)pp.stop();
   if(!tr)throw new ApiErr(by==='groq'?'Groq':'Claude',200,'bad','Bản dịch trống');
-  setTr(l,tr);Object.assign(l,{by,status:'done'});if(l.ce&&!l.lat)l.lat=Math.round((Date.now()-l.ce)/100)/10;delete l.redo;await saveLine(l);S.errs.tr='';banners();}
+  setTr(l,tr);Object.assign(l,{by,status:'done'});if(l.ce&&!l.lat){l.lat=Math.round((Date.now()-l.ce)/100)/10;if(l.s0&&l.s1){const f=x=>String(Math.round(x/100)/10).replace('.',',');l.latd='chờ '+f(l.s0-l.ce+Math.max(0,t0-l.s1))+' · nghe '+f(l.s1-l.s0)+' · dịch '+f(Date.now()-t0);}}delete l.redo;await saveLine(l);S.errs.tr='';banners();}
 
 /* ---------- Hàng đợi: chuyển chữ trước, dịch sau, không bao giờ bỏ câu ---------- */
 // 2 làn, mỗi làn chạy tối đa PAR câu cùng lúc: nói liên tục ra câu nhanh hơn một lượt gọi mạng, chạy lần lượt sẽ dồn hàng và trễ dần
@@ -709,6 +711,7 @@ async function trLane(){if(trSel){trAgain=true;return;}trSel=true;
         catch(e){S.lines.forEach(x=>{if(x.redo){delete x.redo;put('lines',x);upLine(x);}});toast('Không dịch lại bằng Claude được: '+e.message,5000);}finally{redoBusy=false;queueInfo();trLane();laneIdle();}})();}}
   }while(trAgain);}finally{trSel=false;laneIdle();}}
 async function sttFail(e,ch){const nm=e.api==='Gemini'?'Gemini':'Groq Whisper';
+  if(e.kind==='slow'){S.sttBlock=0;setTimeout(pump,50);return;}
   if(e.kind==='net'){S.sttBlock=Date.now()+10e3;status('Mất mạng – âm thanh được giữ lại để gửi bù','err');return;}
   if(e.kind==='rate'){if(gemOK()&&e.api!=='Gemini'){S.sttBlock=0;return;}S.sttBlock=Date.now()+Math.min(30,e.retry||5)*1000;status(nm+' đang giới hạn tốc độ – chờ '+Math.min(30,e.retry||5)+' giây','busy');return;}
   if(e.kind==='busy'){S.sttBlock=Date.now()+8e3;S.errs.stt='Lỗi '+nm+': '+e.message+' (sẽ thử lại)';banners();return;}
@@ -722,7 +725,7 @@ async function sttFail(e,ch){const nm=e.api==='Gemini'?'Gemini':'Groq Whisper';
   await goSafari(why);}
 async function trFail(e){
   if(e.kind==='net'){S.trBlock=Date.now()+10e3;status('Mất mạng – câu được giữ lại, sẽ dịch bù','err');return;}
-  S.trBlock=Date.now()+(e.kind==='rate'?Math.min(30,e.retry||10):60)*1000;
+  S.trBlock=Date.now()+(e.kind==='rate'?Math.min(spd()!=='normal'?3:30,e.retry||10):60)*1000;setTimeout(pump,S.trBlock-Date.now()+50);
   S.errs.tr=(e.api==='Groq'&&CFG.mode==='auto'?'Cả Claude và Groq đều không dịch được. ':'')+'Lỗi '+e.api+': '+e.message+'. Câu được lưu “chưa dịch”, sẽ tự dịch bù.';banners();status('Lỗi '+e.api,'err');}
 async function maybeProbe(){
   if(CFG.mode==='auto'&&S.prov.cur==='groq'&&!S.prov.manual&&Date.now()-S.prov.probe>PROBE_MS&&navigator.onLine){S.prov.probe=Date.now();await stateSet('prov',S.prov);
@@ -808,7 +811,7 @@ $('#newS').onclick=newSess;
 
 /* ---------- Tự cập nhật bản mới ---------- */
 // version.json đổi mỗi lần phát hành. Không nghe → tải lại ngay. Đang nghe → không cắt ngang, chờ lúc tạm dừng / kết thúc / về danh sách.
-const APPV='v1.10';let swReg=null;
+const APPV='v1.11';let swReg=null;
 async function checkUpd(){if(!navigator.onLine||S.upd)return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=(await r.json()).v;
   if(v&&v!==APPV){S.upd=v;try{swReg&&await swReg.update();}catch(e){}updNow();}}catch(e){}}
 function updNow(){if(!S.upd)return;if(S.run==='running'){banners();return;}location.reload();}
