@@ -388,7 +388,7 @@ function flushSeg_(force,cut){const s=A.seg,sil=A.sil;A.seg=null;A.speechRun=0;A
 /* ---------- Trực tiếp: Gemini Live (WebSocket) ----------
    Âm thanh gửi liên tục khi đang nói (PCM 16 kHz), VAD của app báo đầu/cuối câu (activityStart/End),
    Gemini trả chữ dịch dần ngay khi câu được chốt. Lỗi/mất kết nối → các câu đang chờ chuyển về cách thường (Whisper + dịch). */
-const GLIVE=['gemini-live-2.5-flash-preview','gemini-live-2.5-flash','gemini-2.5-flash-native-audio-preview-12-2025','gemini-2.5-flash-native-audio-preview-09-2025','gemini-2.5-flash-native-audio-latest','gemini-2.0-flash-live-001','gemini-2.5-flash-live-preview'];
+const GLIVE=['gemini-2.5-flash-native-audio-preview-12-2025','gemini-2.5-flash-native-audio-latest','gemini-2.5-flash-native-audio-preview-09-2025','gemini-live-2.5-flash-preview','gemini-live-2.5-flash','gemini-2.0-flash-live-001','gemini-2.5-flash-live-preview'];
 const gAudio=m=>/native-audio/.test(m);
 const LV={ws:null,ok:false,q:[],mi:0,fail:0,until:0,acc:null,cap:'',tick:0};
 const liveWant=()=>spd()==='live'&&!!key('gemini')&&Date.now()>=LV.until&&!CFG.simGM;
@@ -415,7 +415,8 @@ function liveConnect(){if(!liveWant()||(LV.ws&&LV.ws.readyState<2))return;
   ws.onerror=()=>{};
   ws.onclose=e=>{if(LV.ws!==ws)return;const was=LV.ok;LV.ok=false;LV.ws=null;const why=String(e.reason||'');if(!was)LV.err=m+': '+(why||'mã '+e.code);liveDrop();
     if(!was){LV.fail++;
-      if(/not found|not supported|unsupported|model|modalit/i.test(why)&&LV.mi<ms.length-1){LV.mi++;setTimeout(liveConnect,200);return;}
+      // model này không kết nối được (trừ lỗi key/hạn mức) → tự thử model kế tiếp, không cần bấm Kiểm tra
+      if(!/api.?key|permission|denied|quota|exhaust|billing/i.test(why)&&LV.mi<ms.length-1){LV.mi++;LV.fail=0;setTimeout(liveConnect,200);return;}
       if(/api.?key|permission|denied|quota|exhaust|billing|limit/i.test(why)||LV.fail>=3){LV.until=Date.now()+(/quota|exhaust|limit/i.test(why)?30:10)*60e3;LV.fail=0;
         toast('Gemini Live không dùng được'+(why?' ('+why.slice(0,80)+')':'')+' – tạm dịch bằng cách thường, tự thử lại sau',6000);banners();return;}}
     if(S.run==='running')setTimeout(liveConnect,was?300:2000);};}
@@ -435,7 +436,7 @@ function liveEnd(s,pcm){if(!LV.ok){if(s&&pcm)saveChunk(wav16k(pcm,A.sr),s.t,null
 function liveParse(x){const buf=x.buf,i=buf.lastIndexOf('>>');let tr=(i<0?buf:buf.slice(0,i)).trim(),orig=i<0?String(x.inp||'').trim():buf.slice(i+2).trim();
   const han=t=>/[㐀-鿿]/.test(t),src=orig?(han(orig)?'zh':'vi'):(han(tr)?'vi':'zh');if(src==='zh')orig=toSimp(orig);return {tr:clean(tr,src),orig,src};}
 function liveMsg(d){
-  if(d.setupComplete){LV.ok=true;LV.fail=0;LV.err='';if(S.run==='running')listenSt();banners();return;}
+  if(d.setupComplete){LV.ok=true;LV.fail=0;LV.err='';if(LV.model&&CFG.glm!==LV.model){CFG.glm=LV.model;saveCfg();LV.mi=0;}if(S.run==='running')listenSt();banners();return;}
   if(d.goAway){LV.away=true;return;}
   const sc=d.serverContent;if(!sc)return;
   if(sc.inputTranscription&&sc.inputTranscription.text){const it=sc.inputTranscription.text;if(A.seg&&A.seg.live){LV.cap+=it;status('🎙 '+LV.cap.trim().slice(-90),'listen');}else if(LV.q.length)LV.q[LV.q.length-1].inp+=it;}
@@ -806,7 +807,7 @@ $('#newS').onclick=newSess;
 
 /* ---------- Tự cập nhật bản mới ---------- */
 // version.json đổi mỗi lần phát hành. Không nghe → tải lại ngay. Đang nghe → không cắt ngang, chờ lúc tạm dừng / kết thúc / về danh sách.
-const APPV='v1.8';let swReg=null;
+const APPV='v1.9';let swReg=null;
 async function checkUpd(){if(!navigator.onLine||S.upd)return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=(await r.json()).v;
   if(v&&v!==APPV){S.upd=v;try{swReg&&await swReg.update();}catch(e){}updNow();}}catch(e){}}
 function updNow(){if(!S.upd)return;if(S.run==='running'){banners();return;}location.reload();}
