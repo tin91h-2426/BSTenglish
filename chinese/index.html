@@ -165,7 +165,7 @@ summary{font-weight:650;min-height:32px;display:flex;align-items:center}
     <div class="res" id="rC"></div></div>
   <div class="fld"><label for="kM">Gemini API key (nghe dự phòng khi Groq hết lượt – không bắt buộc)</label>
     <input id="kM" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza…">
-    <div class="row" style="margin-top:6px"><button class="btn" id="tM">Kiểm tra key</button><button class="btn" id="eM">Hiện</button><button class="btn d" id="xM">Xóa key</button></div>
+    <div class="row" style="margin-top:6px"><button class="btn" id="tM">Kiểm tra key</button><button class="btn" id="tL">Kiểm tra Gemini Live</button><button class="btn" id="eM">Hiện</button><button class="btn d" id="xM">Xóa key</button></div>
     <div class="res" id="rM"></div>
     <p class="note">Lấy key miễn phí ở aistudio.google.com. Thứ tự nghe: Groq Whisper → Gemini → Safari. Lưu ý: với gói miễn phí, Google có thể dùng âm thanh gửi lên để cải thiện sản phẩm; họp có thông tin nhạy cảm thì để trống ô này hoặc bật trả phí cho Gemini.</p>
     <p class="note">Key chỉ lưu trên máy này, không có trong file xuất ra.</p></div>
@@ -183,7 +183,7 @@ summary{font-weight:650;min-height:32px;display:flex;align-items:center}
     <label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-weight:400"><input type="checkbox" id="dual" style="width:22px;height:22px"> Nghe kỹ: nghe mỗi câu theo cả tiếng Việt lẫn tiếng Trung rồi chọn bản đúng hơn (tốn lượt Groq gấp đôi; nếu chạm giới hạn sẽ tự tạm về nghe 1 lần)</label>
     <label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-weight:400"><input type="checkbox" id="merge" style="width:22px;height:22px"> Gộp câu ngắn (tiết kiệm lượt): câu dưới 4 giây chờ thêm 1,5 giây, có người nói tiếp thì gửi chung một lần. Tiết kiệm khoảng 30–50% lượt Groq, chữ dịch hiện chậm hơn 1–2 giây với câu ngắn.</label></div>
   <div class="fld"><label for="gap">Chốt câu sau khi im lặng</label>
-    <select id="gap"><option value="0.35">0,35 giây – nhanh nhất (hay cắt đôi câu khi người nói ngập ngừng)</option><option value="0.5">0,5 giây – nhanh (khuyên dùng)</option><option value="0.7">0,7 giây – cân bằng</option><option value="1">1 giây – chậm, ít cắt câu nhất</option></select></div>
+    <select id="gap"><option value="0.35">0,35 giây – nhanh nhất (mặc định)</option><option value="0.5">0,5 giây – nhanh</option><option value="0.7">0,7 giây – cân bằng</option><option value="1">1 giây – chậm, ít cắt câu nhất</option></select></div>
   <div class="fld"><label for="sens2">Độ nhạy micro: <span id="sens2V"></span></label>
     <input id="sens2" type="range" min="-65" max="-20" step="1" style="width:100%;height:32px">
     <p class="note">Kéo sang phải = chỉ bắt giọng to, gần máy. Vạch đỏ trên thanh Mic là ngưỡng.</p></div>
@@ -249,7 +249,7 @@ const toSimp=s=>Array.from(String(s||'')).map(c=>TS.get(c)||c).join('');
 
 /* ---------- Cài đặt (máy này) ---------- */
 const LS={get:(k,d)=>{try{const v=localStorage.getItem('bstc.'+k);return v==null?d:JSON.parse(v);}catch(e){return d;}},set:(k,v)=>{try{localStorage.setItem('bstc.'+k,JSON.stringify(v));}catch(e){}}};
-const CFG=Object.assign({mode:'auto',cm:'claude-haiku-5-5',wm:'whisper-large-v3',dual:true,merge:false,gap:.5,spd:'',glm:'',py:true,sens:-42,fs:1,simC:false,simGT:false,simGS:false,simGM:false},LS.get('cfg',{}));
+const CFG=Object.assign({mode:'auto',cm:'claude-haiku-5-5',wm:'whisper-large-v3',dual:true,merge:false,gap:.35,spd:'',glm:'',py:true,sens:-42,fs:1,simC:false,simGT:false,simGS:false,simGM:false},LS.get('cfg',{}));if(CFG.gapV!==3){CFG.gap=.35;CFG.spd='';CFG.gapV=3;LS.set('cfg',CFG);}
 const saveCfg=()=>LS.set('cfg',CFG);
 const key=k=>{try{return localStorage.getItem('bstc.key.'+k)||'';}catch(e){return '';}};
 const setKey=(k,v)=>{try{if(v)localStorage.setItem('bstc.key.'+k,v);else localStorage.removeItem('bstc.key.'+k);}catch(e){}};
@@ -273,7 +273,7 @@ async function stateGet(k,d){const v=await get('state',k);return v?v.v:d;}
 const stateSet=(k,v)=>put('state',{k,v});
 
 /* ---------- Trạng thái chạy ---------- */
-const S={sid:null,sess:null,lines:[],run:'idle',forced:null,prov:{cur:'claude',reason:'',manual:false,at:0,probe:0},stt:{mode:'whisper',reason:'',until:0,probe:0},
+const S={wDead:{},sid:null,sess:null,lines:[],run:'idle',forced:null,prov:{cur:'claude',reason:'',manual:false,at:0,probe:0},stt:{mode:'whisper',reason:'',until:0,probe:0},
   claude429:[],groqDead:{},trBlock:0,sttBlock:0,online:navigator.onLine,errs:{}};
 const PROBE_MS=12*60*1000, STT_PROBE_MS=10*60*1000;
 
@@ -317,7 +317,7 @@ function upLine(l){const i=S.lines.findIndex(x=>x.id===l.id);if(l.sid!==S.sid)re
 async function saveLine(l){await put('lines',l);upLine(l);return l;}
 
 /* ---------- Thanh trạng thái / thanh báo ---------- */
-function listenSt(){if(!navigator.onLine)status('Đang nghe – mất mạng, âm thanh được lưu để gửi bù','err');else status(LV.ok?'Đang nghe · ⚡ Trực tiếp':spd()!=='normal'?'Đang nghe · Siêu nhanh':'Đang nghe','listen');}
+function listenSt(){if(!navigator.onLine)status('Đang nghe – mất mạng, âm thanh được lưu để gửi bù','err');else status(LV.ok?'Đang nghe · ⚡ Trực tiếp':spd()!=='normal'?'Đang nghe · Siêu nhanh'+(spd()==='live'&&LV.err?' (Gemini Live lỗi – xem Cài đặt)':''):'Đang nghe','listen');}
 function status(t,cls){const s=$('#stat');s.className=cls||'';$('#statT').textContent=t;}
 async function queueInfo(){const ch=await rq(st('chunks').count());const un=S.lines.filter(l=>l.status==='untr').length;
   $('#statQ').textContent=(ch?ch+' đoạn chờ chuyển chữ':'')+(ch&&un?' · ':'')+(un?un+' câu chưa dịch':'');}
@@ -343,10 +343,10 @@ const FRAME=2048, PRE_FR=12, START_FR=3, MINVOICED=8;
 const SOFTFR=4;
 // Tốc độ (CFG.spd): live = Gemini Live dịch trực tiếp; fast = câu ngắn + dịch bằng Groq trước; normal = như v1.4
 const spd=()=>CFG.spd||(key('gemini')?'live':'fast');
-const SOFTSEC_=()=>spd()==='normal'?2:1.2, MAXSEC_=()=>spd()==='normal'?5:spd()==='live'?3.5:3;
+const SOFTSEC_=()=>spd()==='normal'?2:1, MAXSEC_=()=>spd()==='normal'?5:spd()==='live'?3:2.5;
 const MAXSEC=5;
 // khoảng lặng để chốt câu (giây, CFG.gap) đổi ra số khung theo tần số mẫu thật của micro
-const endFr=()=>Math.max(6,Math.round((spd()==='normal'?(CFG.gap||.5):Math.min(CFG.gap||.5,.4))*(A.sr||48000)/FRAME));
+const endFr=()=>Math.max(6,Math.round((CFG.gap||.35)*(A.sr||48000)/FRAME));
 async function micStart(){
   A.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}});
   const AC=window.AudioContext||window.webkitAudioContext;A.ac=new AC();A.sr=A.ac.sampleRate;
@@ -388,11 +388,13 @@ function flushSeg_(force,cut){const s=A.seg,sil=A.sil;A.seg=null;A.speechRun=0;A
 /* ---------- Trực tiếp: Gemini Live (WebSocket) ----------
    Âm thanh gửi liên tục khi đang nói (PCM 16 kHz), VAD của app báo đầu/cuối câu (activityStart/End),
    Gemini trả chữ dịch dần ngay khi câu được chốt. Lỗi/mất kết nối → các câu đang chờ chuyển về cách thường (Whisper + dịch). */
-const GLIVE=['gemini-live-2.5-flash-preview','gemini-live-2.5-flash','gemini-2.0-flash-live-001','gemini-2.5-flash-live-preview'];
+const GLIVE=['gemini-live-2.5-flash-preview','gemini-live-2.5-flash','gemini-2.5-flash-native-audio-preview-12-2025','gemini-2.5-flash-native-audio-preview-09-2025','gemini-2.5-flash-native-audio-latest','gemini-2.0-flash-live-001','gemini-2.5-flash-live-preview'];
+const gAudio=m=>/native-audio/.test(m);
 const LV={ws:null,ok:false,q:[],mi:0,fail:0,until:0,acc:null,cap:'',tick:0};
 const liveWant=()=>spd()==='live'&&!!key('gemini')&&Date.now()>=LV.until&&!CFG.simGM;
 const liveOn=()=>liveWant()&&LV.ok&&!S.forced&&S.stt.mode!=='safari';
-function liveSys(){return `You are a professional simultaneous interpreter at a construction-site meeting between a Vietnamese engineer and Chinese partners.
+function liveSys(au){if(au)return `You are a professional simultaneous interpreter at a construction-site meeting between a Vietnamese engineer and Chinese partners. Each user turn is a short piece of live speech (maybe a fragment; earlier turns are context). If it is Vietnamese, say its translation in Mandarin Chinese; if it is Mandarin, say its translation in Vietnamese. Say ONLY the translation, immediately, concisely, nothing else. Keep construction terms, numbers, units, grid lines and names exact. If there is no intelligible speech, say nothing. Never answer or comment; only interpret.`;
+  return `You are a professional simultaneous interpreter at a construction-site meeting between a Vietnamese engineer and Chinese partners.
 Each user turn is a short piece of live speech (it may be a fragment of a longer sentence; use the earlier turns as context).
 If the speech is Vietnamese, translate it into Simplified Chinese. If it is Mandarin Chinese, translate it into Vietnamese.
 Output format, nothing else:
@@ -401,16 +403,17 @@ line 2, only when the translation is Chinese: its Hanyu Pinyin with tone marks, 
 last line: ">> " followed by the verbatim transcript of what was said, in the original language (Vietnamese with full diacritics, or Simplified Chinese characters).
 If there is no intelligible speech, output only: >>
 Rules: Chinese is always Simplified (简体). Keep construction terms exact (thép/钢筋, cốp pha/模板, bê tông/混凝土, dự ứng lực/预应力…), keep numbers, units, dimensions, grid lines and names unchanged. Translate naturally and concisely like a human interpreter. Never answer, comment or ask questions; only interpret.`;}
+function liveSetup(m){const au=gAudio(m);LV.audio=au;return {setup:Object.assign({model:'models/'+m,generationConfig:{responseModalities:[au?'AUDIO':'TEXT'],temperature:0.2},systemInstruction:{parts:[{text:liveSys(au)}]},
+    realtimeInputConfig:{automaticActivityDetection:{disabled:true},activityHandling:'NO_INTERRUPTION'},inputAudioTranscription:{},contextWindowCompression:{slidingWindow:{}}},au?{outputAudioTranscription:{}}:{})};}
 function lvSend(o){try{if(LV.ws&&LV.ws.readyState===1)LV.ws.send(JSON.stringify(o));}catch(e){}}
 function liveConnect(){if(!liveWant()||(LV.ws&&LV.ws.readyState<2))return;
   const ms=(CFG.glm?[CFG.glm]:[]).concat(GLIVE.filter(m=>m!==CFG.glm)),m=ms[LV.mi%ms.length];let ws;
   try{ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(key('gemini')));}catch(e){LV.until=Date.now()+60e3;return;}
   LV.ws=ws;LV.ok=false;LV.model=m;
-  ws.onopen=()=>lvSend({setup:{model:'models/'+m,generationConfig:{responseModalities:['TEXT'],temperature:0.2},systemInstruction:{parts:[{text:liveSys()}]},
-    realtimeInputConfig:{automaticActivityDetection:{disabled:true},activityHandling:'NO_INTERRUPTION'},inputAudioTranscription:{},contextWindowCompression:{slidingWindow:{}}}});
+  ws.onopen=()=>lvSend(liveSetup(m));
   ws.onmessage=async e=>{let t=e.data;if(typeof t!=='string')t=await (t.text?t.text():new Response(t).text());let d;try{d=JSON.parse(t);}catch(x){return;}liveMsg(d);};
   ws.onerror=()=>{};
-  ws.onclose=e=>{if(LV.ws!==ws)return;const was=LV.ok;LV.ok=false;LV.ws=null;const why=String(e.reason||'');liveDrop();
+  ws.onclose=e=>{if(LV.ws!==ws)return;const was=LV.ok;LV.ok=false;LV.ws=null;const why=String(e.reason||'');if(!was)LV.err=m+': '+(why||'mã '+e.code);liveDrop();
     if(!was){LV.fail++;
       if(/not found|not supported|unsupported|model|modalit/i.test(why)&&LV.mi<ms.length-1){LV.mi++;setTimeout(liveConnect,200);return;}
       if(/api.?key|permission|denied|quota|exhaust|billing|limit/i.test(why)||LV.fail>=3){LV.until=Date.now()+(/quota|exhaust|limit/i.test(why)?30:10)*60e3;LV.fail=0;
@@ -426,21 +429,23 @@ function liveAudio(f){if(!LV.ok)return;const r=A.sr/16000;let x=f;if(LV.acc&&LV.
   LV.acc=x.subarray(Math.floor(n*r));let bin='';for(let i=0;i<b.length;i+=8192)bin+=String.fromCharCode.apply(null,b.subarray(i,i+8192));
   lvSend({realtimeInput:{audio:{data:btoa(bin),mimeType:'audio/pcm;rate=16000'}}});}
 function liveEnd(s,pcm){if(!LV.ok){if(s&&pcm)saveChunk(wav16k(pcm,A.sr),s.t,null);return;}
-  lvSend({realtimeInput:{activityEnd:{}}});const x={buf:'',at:Date.now(),wav:s&&pcm?wav16k(pcm,A.sr):null,t:s?s.t:Date.now(),l:null};
+  lvSend({realtimeInput:{activityEnd:{}}});const x={buf:'',inp:LV.cap,at:Date.now(),wav:s&&pcm?wav16k(pcm,A.sr):null,t:s?s.t:Date.now(),l:null};
   if(s){x.l={id:nid(),sid:S.sid,t:Math.round(s.t),src:null,orig:'',tr:'',status:'live',by:'gemini',via:'live'};upLine(x.l);}
   LV.q.push(x);}
-function liveParse(buf){const i=buf.lastIndexOf('>>');let tr=(i<0?buf:buf.slice(0,i)).trim(),orig=i<0?'':buf.slice(i+2).trim();
+function liveParse(x){const buf=x.buf,i=buf.lastIndexOf('>>');let tr=(i<0?buf:buf.slice(0,i)).trim(),orig=i<0?String(x.inp||'').trim():buf.slice(i+2).trim();
   const han=t=>/[㐀-鿿]/.test(t),src=orig?(han(orig)?'zh':'vi'):(han(tr)?'vi':'zh');if(src==='zh')orig=toSimp(orig);return {tr:clean(tr,src),orig,src};}
 function liveMsg(d){
-  if(d.setupComplete){LV.ok=true;LV.fail=0;if(S.run==='running')listenSt();banners();return;}
+  if(d.setupComplete){LV.ok=true;LV.fail=0;LV.err='';if(S.run==='running')listenSt();banners();return;}
   if(d.goAway){LV.away=true;return;}
   const sc=d.serverContent;if(!sc)return;
-  if(sc.inputTranscription&&sc.inputTranscription.text&&A.seg&&A.seg.live){LV.cap=(LV.cap+sc.inputTranscription.text).slice(-90);status('🎙 '+LV.cap.trim(),'listen');}
+  if(sc.inputTranscription&&sc.inputTranscription.text){const it=sc.inputTranscription.text;if(A.seg&&A.seg.live){LV.cap+=it;status('🎙 '+LV.cap.trim().slice(-90),'listen');}else if(LV.q.length)LV.q[LV.q.length-1].inp+=it;}
   const x=LV.q[0];
-  if(sc.modelTurn&&sc.modelTurn.parts&&x){const t=sc.modelTurn.parts.map(p=>p.text||'').join('');if(t){x.buf+=t;x.got=Date.now();
-    if(x.l){const p=liveParse(x.buf);if(p.tr&&!/^>/.test(p.tr)){const c=setTr(Object.assign({},x.l,{src:p.src,orig:p.orig}),p.tr);upLine(c);}}}}
+  const ot=(LV.audio?(sc.outputTranscription&&sc.outputTranscription.text)||'':(sc.modelTurn&&sc.modelTurn.parts||[]).map(p=>p.text||'').join(''));
+  if(x&&(ot||sc.modelTurn))x.got=x.got||Date.now();
+  if(x){const t=ot;if(t){x.buf+=t;x.got=Date.now();
+    if(x.l){const p=liveParse(x);if(p.tr&&!/^>/.test(p.tr)){const c=setTr(Object.assign({},x.l,{src:p.src,orig:p.orig}),p.tr);upLine(c);}}}}
   if(sc.turnComplete&&x){LV.q.shift();liveDone(x);if(LV.away&&!LV.q.length&&!(A.seg&&A.seg.live)){LV.away=false;liveClose();if(S.run==='running')liveConnect();}}}
-async function liveDone(x){if(!x.l)return;const l=x.l,p=liveParse(x.buf);
+async function liveDone(x){if(!x.l)return;const l=x.l,p=liveParse(x);
   if(!p.orig&&!p.tr||HALLU.test(p.orig)&&!p.tr){S.lines=S.lines.filter(y=>y.id!==l.id);const e=document.getElementById('L'+l.id);if(e)e.remove();return;}
   Object.assign(l,{src:p.src,orig:p.orig||'(không rõ)',status:p.tr?'done':'untr',by:p.tr?'gemini':null});if(p.tr)setTr(l,p.tr);
   await saveLine(l);if(l.status==='untr')pump();}
@@ -510,7 +515,13 @@ async function readErr(r){let j=null,t='';try{t=await r.text();j=JSON.parse(t);}
 async function whisper(wav,lang,prompt){
   if(CFG.simGS)throw new ApiErr('Groq Whisper',429,'quota','(giả lập) Groq Whisper hết hạn mức',600);
   const k=key('groq');if(!k)throw new ApiErr('Groq Whisper',401,'key','Chưa có Groq key');
-  const f=new FormData();f.append('file',new Blob([wav],{type:'audio/wav'}),'a.wav');f.append('model',CFG.wm||'whisper-large-v3');f.append('response_format','verbose_json');f.append('temperature','0');
+  const order=spd()==='normal'?[CFG.wm||'whisper-large-v3']:['whisper-large-v3-turbo'];WMODELS.forEach(x=>{if(!order.includes(x))order.push(x);});
+  const ms=order.filter(x=>(S.wDead[x]||0)<=Date.now());if(!ms.length)throw new ApiErr('Groq Whisper',429,'rate','Groq Whisper giới hạn tốc độ (mọi model)',Math.max(1,Math.ceil((Math.min(...order.map(x=>S.wDead[x]||0))-Date.now())/1000)));
+  let last=null;for(const mdl of ms){try{return await whisper1(wav,lang,prompt,k,mdl);}catch(e){last=e;if(e.kind==='rate'||e.kind==='quota'){S.wDead[mdl]=Date.now()+(e.kind==='quota'?Math.max(600,e.retry||600):Math.max(3,e.retry||8))*1000;continue;}throw e;}}
+  throw last;}
+const WMODELS=['whisper-large-v3-turbo','whisper-large-v3'];
+async function whisper1(wav,lang,prompt,k,mdl){
+  const f=new FormData();f.append('file',new Blob([wav],{type:'audio/wav'}),'a.wav');f.append('model',mdl);f.append('response_format','verbose_json');f.append('temperature','0');
   if(lang)f.append('language',lang);
   if(prompt)f.append('prompt',prompt);
   let r;try{r=await fetch('https://api.groq.com/openai/v1/audio/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+k},body:f});}catch(e){throw new ApiErr('Groq Whisper',0,'net','Không gọi được Groq (mạng)');}
@@ -562,13 +573,14 @@ async function gemPing(){const o=await gemCall({contents:[{role:'user',parts:[{t
 const gemOK=()=>!!key('gemini')&&Date.now()>=(S.gemUntil||0);
 async function doSTT(ch){const l=await get('lines',ch.lineId)||{id:ch.lineId,sid:ch.sid,t:ch.t,status:'stt'};
   status('Đang chuyển chữ…','busy');
-  if(S.stt.mode==='gemini'){const g=await gemini(ch.wav,ch.forced);let tx=String(g.text||'').trim();
+  const wBusy=WMODELS.every(x=>(S.wDead[x]||0)>Date.now());
+  if(S.stt.mode==='gemini'||(wBusy&&gemOK())){const g=await gemini(ch.wav,ch.forced);let tx=String(g.text||'').trim();
     if(!tx||g.lang==='none'||HALLU.test(tx)){await del('chunks',ch.id);await del('lines',l.id);S.lines=S.lines.filter(x=>x.id!==l.id);const e=document.getElementById('L'+l.id);if(e)e.remove();return;}
     const src=ch.forced||(g.lang==='zh'||g.lang==='vi'?g.lang:langOf(tx,'')||'vi');if(src==='zh')tx=toSimp(tx);
     Object.assign(l,{src,orig:tx,origRaw:g.text,status:'untr',via:'gemini'});await put('lines',l);await del('chunks',ch.id);upLine(l);return;}
   let j=null,src=null;
   if(ch.forced){j=await whisper(ch.wav,ch.forced,hint(ch.forced,l.id));src=ch.forced;}
-  else if(CFG.dual&&Date.now()>=(S.dualOff||0)){
+  else if(CFG.dual&&spd()==='normal'&&Date.now()>=(S.dualOff||0)){
     const [a,b]=await Promise.allSettled([whisper(ch.wav,'vi',hint('vi',l.id)),whisper(ch.wav,'zh',hint('zh',l.id))]);
     if(a.status==='fulfilled'&&b.status==='fulfilled'){const sv=wscore(a.value,'vi'),sz=wscore(b.value,'zh');
       if(sv>=sz){j=a.value;src='vi';}else{j=b.value;src='zh';}l.alt={vi:(a.value.text||'').trim(),zh:(b.value.text||'').trim(),sv:+sv.toFixed(2),sz:+sz.toFixed(2)};}
@@ -684,7 +696,7 @@ async function trLane(){if(trBusy){trAgain=true;return;}trBusy=true;
   }while(trAgain);}finally{trBusy=false;laneIdle();}}
 async function sttFail(e,ch){const nm=e.api==='Gemini'?'Gemini':'Groq Whisper';
   if(e.kind==='net'){S.sttBlock=Date.now()+10e3;status('Mất mạng – âm thanh được giữ lại để gửi bù','err');return;}
-  if(e.kind==='rate'){S.sttBlock=Date.now()+Math.min(30,e.retry||5)*1000;status(nm+' đang giới hạn tốc độ – chờ '+Math.min(30,e.retry||5)+' giây','busy');return;}
+  if(e.kind==='rate'){if(gemOK()&&e.api!=='Gemini'){S.sttBlock=0;return;}S.sttBlock=Date.now()+Math.min(30,e.retry||5)*1000;status(nm+' đang giới hạn tốc độ – chờ '+Math.min(30,e.retry||5)+' giây','busy');return;}
   if(e.kind==='busy'){S.sttBlock=Date.now()+8e3;S.errs.stt='Lỗi '+nm+': '+e.message+' (sẽ thử lại)';banners();return;}
   if(e.kind==='bad'){const l=await get('lines',ch.lineId);if(l){l.status='err';l.note=nm+' không đọc được đoạn âm thanh này';await saveLine(l);}await del('chunks',ch.id);return;}
   if(e.api==='Gemini'){S.gemUntil=Date.now()+(e.kind==='quota'?Math.max(600,e.retry||3600):600)*1000;S.errs.stt='Lỗi Gemini: '+e.message;status('Lỗi Gemini','err');
@@ -782,13 +794,13 @@ $('#newS').onclick=newSess;
 
 /* ---------- Tự cập nhật bản mới ---------- */
 // version.json đổi mỗi lần phát hành. Không nghe → tải lại ngay. Đang nghe → không cắt ngang, chờ lúc tạm dừng / kết thúc / về danh sách.
-const APPV='v1.5';let swReg=null;
+const APPV='v1.6';let swReg=null;
 async function checkUpd(){if(!navigator.onLine||S.upd)return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=(await r.json()).v;
   if(v&&v!==APPV){S.upd=v;try{swReg&&await swReg.update();}catch(e){}updNow();}}catch(e){}}
 function updNow(){if(!S.upd)return;if(S.run==='running'){banners();return;}location.reload();}
 
 /* ---------- Cài đặt ---------- */
-function openSet(){$('#ver').textContent='BSTchinese · Phiên bản '+APPV;$('#kG').value=key('groq');$('#kC').value=key('claude');$('#mode').value=CFG.mode;$('#cm').value=CFG.cm;$('#wm').value=CFG.wm;$('#dual').checked=CFG.dual;$('#pyck').checked=CFG.py;$('#merge').checked=CFG.merge;$('#spd').value=CFG.spd||'';$('#glm').value=CFG.glm||'';$('#gap').value=String(CFG.gap||.5);$('#sens2').value=CFG.sens;$('#sens2V').textContent=CFG.sens+' dB';
+function openSet(){$('#ver').textContent='BSTchinese · Phiên bản '+APPV;$('#kG').value=key('groq');$('#kC').value=key('claude');$('#mode').value=CFG.mode;$('#cm').value=CFG.cm;$('#wm').value=CFG.wm;$('#dual').checked=CFG.dual;$('#pyck').checked=CFG.py;$('#merge').checked=CFG.merge;$('#spd').value=CFG.spd||'';$('#glm').value=CFG.glm||'';$('#gap').value=String(CFG.gap||.35);$('#sens2').value=CFG.sens;$('#sens2V').textContent=CFG.sens+' dB';
   $('#fsz').value=CFG.fs;$('#fszV').textContent=Math.round(CFG.fs*100)+'%';$('#simC').checked=CFG.simC;$('#simGT').checked=CFG.simGT;$('#simGS').checked=CFG.simGS;$('#simGM').checked=CFG.simGM;$('#kM').value=key('gemini');$('#rG').textContent=$('#rC').textContent=$('#rM').textContent='';
   if(navigator.storage&&navigator.storage.estimate)navigator.storage.estimate().then(e=>navigator.storage.persisted&&navigator.storage.persisted().then(p=>{$('#stor').textContent='Bộ nhớ đã dùng: '+(e.usage/1e6).toFixed(1)+' MB · lưu bền: '+(p?'có':'chưa (nên “Thêm vào MH chính”)');}));
   $('#setS').hidden=false;}
@@ -800,6 +812,16 @@ $('#eC').onclick=()=>{const i=$('#kC');i.type=i.type==='password'?'text':'passwo
 $('#xG').onclick=()=>{if(confirm('Xóa Groq key khỏi máy này?')){$('#kG').value='';setKey('groq','');$('#rG').textContent='Đã xóa.';}};
 $('#eM').onclick=()=>{const i=$('#kM');i.type=i.type==='password'?'text':'password';$('#eM').textContent=i.type==='password'?'Hiện':'Ẩn';};
 $('#xM').onclick=()=>{if(confirm('Xóa Gemini key khỏi máy này?')){$('#kM').value='';setKey('gemini','');$('#rM').textContent='Đã xóa.';}};
+$('#tL').onclick=async()=>{setKey('gemini',$('#kM').value.trim());const r=$('#rM');r.className='res';if(!key('gemini')){r.textContent='Chưa có Gemini key';r.className='res bad';return;}
+  const ms=(CFG.glm?[CFG.glm]:[]).concat(GLIVE.filter(m=>m!==CFG.glm)),errs=[];
+  for(const m of ms){r.textContent='Đang thử Gemini Live: '+m+'…';
+    const res=await new Promise(ok=>{let ws,done=false;const fin=v=>{if(done)return;done=true;try{ws.close();}catch(e){}ok(v);};
+      try{ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(key('gemini')));}catch(e){return ok('không mở được kết nối');}
+      ws.onopen=()=>ws.send(JSON.stringify(liveSetup(m)));ws.onmessage=async e=>{let t=e.data;if(typeof t!=='string')t=await (t.text?t.text():new Response(t).text());if(/setupComplete/.test(t))fin('');};
+      ws.onclose=e=>fin(e.reason||('mã '+e.code));setTimeout(()=>fin('quá 8 giây không trả lời'),8000);});
+    if(!res){CFG.glm=m;saveCfg();$('#glm').value=m;LV.mi=0;LV.until=0;LV.err='';r.className='res ok';r.textContent='✓ Gemini Live chạy được (model '+m+'). Đã chọn model này.';return;}
+    errs.push(m+': '+res);if(/api.?key|permission|denied/i.test(res))break;}
+  r.className='res bad';r.textContent='✗ Gemini Live không dùng được – '+errs.join(' | ');};
 $('#tM').onclick=async()=>{setKey('gemini',$('#kM').value.trim());const r=$('#rM');r.className='res';r.textContent='Đang kiểm tra…';
   try{const m=await gemPing();r.className='res ok';r.textContent='✓ Key dùng được ('+m+').';}catch(e){r.className='res bad';r.textContent='✗ '+e.message;}};
 $('#xC').onclick=()=>{if(confirm('Xóa Claude key khỏi máy này?')){$('#kC').value='';setKey('claude','');$('#rC').textContent='Đã xóa.';}};
@@ -812,7 +834,7 @@ $('#tC').onclick=async()=>{setKey('claude',$('#kC').value.trim());const r=$('#rC
   catch(e){r.className='res bad';r.textContent='✗ '+e.message;}finally{CFG.simC=sim;}};
 $('#mode').onchange=()=>{CFG.mode=$('#mode').value;saveCfg();banners();};
 $('#cm').onchange=()=>{CFG.cm=$('#cm').value;saveCfg();};
-$('#wm').onchange=()=>{CFG.wm=$('#wm').value;saveCfg();};$('#spd').onchange=()=>{CFG.spd=$('#spd').value;saveCfg();LV.until=0;LV.mi=0;if(spd()==='live'){if(S.run==='running')liveConnect();}else liveClose();if(S.run==='running')listenSt();};$('#glm').onchange=()=>{CFG.glm=$('#glm').value.trim();saveCfg();LV.mi=0;LV.until=0;liveClose();if(S.run==='running')liveConnect();};$('#gap').onchange=()=>{CFG.gap=+$('#gap').value||.5;saveCfg();};$('#merge').onchange=()=>{CFG.merge=$('#merge').checked;saveCfg();if(!CFG.merge)releaseHold();};$('#pyck').onchange=()=>{CFG.py=$('#pyck').checked;saveCfg();renderList(false);};$('#dual').onchange=()=>{CFG.dual=$('#dual').checked;S.dualOff=0;saveCfg();};
+$('#wm').onchange=()=>{CFG.wm=$('#wm').value;saveCfg();};$('#spd').onchange=()=>{CFG.spd=$('#spd').value;saveCfg();LV.until=0;LV.mi=0;if(spd()==='live'){if(S.run==='running')liveConnect();}else liveClose();if(S.run==='running')listenSt();};$('#glm').onchange=()=>{CFG.glm=$('#glm').value.trim();saveCfg();LV.mi=0;LV.until=0;liveClose();if(S.run==='running')liveConnect();};$('#gap').onchange=()=>{CFG.gap=+$('#gap').value||.35;saveCfg();};$('#merge').onchange=()=>{CFG.merge=$('#merge').checked;saveCfg();if(!CFG.merge)releaseHold();};$('#pyck').onchange=()=>{CFG.py=$('#pyck').checked;saveCfg();renderList(false);};$('#dual').onchange=()=>{CFG.dual=$('#dual').checked;S.dualOff=0;saveCfg();};
 function setSens(v){CFG.sens=+v;saveCfg();$('#sens').value=v;$('#sens2').value=v;$('#sensV').textContent=v+' dB';$('#sens2V').textContent=v+' dB';meter(A.lvl,Math.max(CFG.sens,A.nf+9));}
 $('#sens').oninput=e=>setSens(e.target.value);$('#sens2').oninput=e=>setSens(e.target.value);
 $('#fsz').oninput=e=>{CFG.fs=+e.target.value;saveCfg();document.documentElement.style.setProperty('--fs',CFG.fs);$('#fszV').textContent=Math.round(CFG.fs*100)+'%';};
