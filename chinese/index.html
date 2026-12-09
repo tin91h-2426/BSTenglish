@@ -179,7 +179,7 @@ summary{font-weight:650;min-height:32px;display:flex;align-items:center}
     <p class="note" id="stor"></p>
   </details>
   <button class="btn p" id="setX" style="width:100%">Xong</button>
-  <p class="note" style="text-align:center">BSTchinese v1.0</p>
+  <p class="note" id="ver" style="text-align:center;margin-top:10px"></p>
 </div></div>
 
 <!-- ===== Menu phiên ===== -->
@@ -625,13 +625,13 @@ $('#newS').onclick=newSess;
 
 /* ---------- Tự cập nhật bản mới ---------- */
 // version.json đổi mỗi lần phát hành. Không nghe → tải lại ngay. Đang nghe → không cắt ngang, chờ lúc tạm dừng / kết thúc / về danh sách.
-const APPV='20261209.011638';let swReg=null;
+const APPV='v1.1';let swReg=null;
 async function checkUpd(){if(!navigator.onLine||S.upd)return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=(await r.json()).v;
   if(v&&v!==APPV){S.upd=v;try{swReg&&await swReg.update();}catch(e){}updNow();}}catch(e){}}
 function updNow(){if(!S.upd)return;if(S.run==='running'){banners();return;}location.reload();}
 
 /* ---------- Cài đặt ---------- */
-function openSet(){$('#kG').value=key('groq');$('#kC').value=key('claude');$('#mode').value=CFG.mode;$('#cm').value=CFG.cm;$('#wm').value=CFG.wm;$('#dual').checked=CFG.dual;$('#sens2').value=CFG.sens;$('#sens2V').textContent=CFG.sens+' dB';
+function openSet(){$('#ver').textContent='BSTchinese · Phiên bản '+APPV;$('#kG').value=key('groq');$('#kC').value=key('claude');$('#mode').value=CFG.mode;$('#cm').value=CFG.cm;$('#wm').value=CFG.wm;$('#dual').checked=CFG.dual;$('#sens2').value=CFG.sens;$('#sens2V').textContent=CFG.sens+' dB';
   $('#fsz').value=CFG.fs;$('#fszV').textContent=Math.round(CFG.fs*100)+'%';$('#simC').checked=CFG.simC;$('#simGT').checked=CFG.simGT;$('#simGS').checked=CFG.simGS;$('#rG').textContent=$('#rC').textContent='';
   if(navigator.storage&&navigator.storage.estimate)navigator.storage.estimate().then(e=>navigator.storage.persisted&&navigator.storage.persisted().then(p=>{$('#stor').textContent='Bộ nhớ đã dùng: '+(e.usage/1e6).toFixed(1)+' MB · lưu bền: '+(p?'có':'chưa (nên “Thêm vào MH chính”)');}));
   $('#setS').hidden=false;}
