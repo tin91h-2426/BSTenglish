@@ -164,6 +164,9 @@ summary{font-weight:650;min-height:32px;display:flex;align-items:center}
     <select id="mode"><option value="auto">Tự động (Claude, hết hạn mức thì Groq)</option><option value="claude">Chỉ Claude</option><option value="groq">Chỉ Groq</option></select></div>
   <div class="fld"><label for="cm">Model Claude</label>
     <select id="cm"><option value="claude-haiku-5-5">Haiku 5.5 – nhanh, rẻ (khuyên dùng)</option><option value="claude-sonnet-5-5">Sonnet 5.5 – chất lượng cao hơn, đắt hơn ~20 lần</option></select></div>
+  <div class="fld"><label for="wm">Nhận giọng (Groq Whisper)</label>
+    <select id="wm"><option value="whisper-large-v3">Large v3 – chính xác nhất (khuyên dùng)</option><option value="whisper-large-v3-turbo">Large v3 Turbo – nhanh hơn, kém chính xác hơn với tiếng Việt</option></select>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-weight:400"><input type="checkbox" id="dual" style="width:22px;height:22px"> Nghe kỹ: nghe mỗi câu theo cả tiếng Việt lẫn tiếng Trung rồi chọn bản đúng hơn (tốn lượt Groq gấp đôi; nếu chạm giới hạn sẽ tự tạm về nghe 1 lần)</label></div>
   <div class="fld"><label for="sens2">Độ nhạy micro: <span id="sens2V"></span></label>
     <input id="sens2" type="range" min="-65" max="-20" step="1" style="width:100%;height:32px">
     <p class="note">Kéo sang phải = chỉ bắt giọng to, gần máy. Vạch đỏ trên thanh Mic là ngưỡng.</p></div>
@@ -200,7 +203,7 @@ summary{font-weight:650;min-height:32px;display:flex;align-items:center}
   <h2>Sửa câu dịch</h2>
   <div class="fld"><label>Câu gốc (đã nghe)</label><div id="edO" style="color:var(--mut)"></div></div>
   <div class="fld"><label for="edT">Câu dịch</label><textarea id="edT"></textarea></div>
-  <div class="row"><button class="btn p" id="edOk">Lưu</button><button class="btn" id="edC">Dịch lại bằng Claude</button><button class="btn" id="edG">Dịch lại bằng Groq</button><button class="btn" id="edX">Hủy</button></div>
+  <div class="row"><button class="btn p" id="edOk">Lưu</button><button class="btn" id="edC">Dịch lại bằng Claude</button><button class="btn" id="edG">Dịch lại bằng Groq</button><button class="btn" id="edL" hidden></button><button class="btn" id="edX">Hủy</button></div>
 </div></div>
 
 <!-- ===== Phóng to ===== -->
@@ -228,7 +231,7 @@ const toSimp=s=>Array.from(String(s||'')).map(c=>TS.get(c)||c).join('');
 
 /* ---------- Cài đặt (máy này) ---------- */
 const LS={get:(k,d)=>{try{const v=localStorage.getItem('bstc.'+k);return v==null?d:JSON.parse(v);}catch(e){return d;}},set:(k,v)=>{try{localStorage.setItem('bstc.'+k,JSON.stringify(v));}catch(e){}}};
-const CFG=Object.assign({mode:'auto',cm:'claude-haiku-5-5',sens:-42,fs:1,simC:false,simGT:false,simGS:false},LS.get('cfg',{}));
+const CFG=Object.assign({mode:'auto',cm:'claude-haiku-5-5',wm:'whisper-large-v3',dual:true,sens:-42,fs:1,simC:false,simGT:false,simGS:false},LS.get('cfg',{}));
 const saveCfg=()=>LS.set('cfg',CFG);
 const key=k=>{try{return localStorage.getItem('bstc.key.'+k)||'';}catch(e){return '';}};
 const setKey=(k,v)=>{try{if(v)localStorage.setItem('bstc.key.'+k,v);else localStorage.removeItem('bstc.key.'+k);}catch(e){}};
@@ -258,7 +261,7 @@ const PROBE_MS=12*60*1000, STT_PROBE_MS=10*60*1000;
 
 /* ---------- Màn hình ---------- */
 function show(id){['#home','#ses'].forEach(s=>$(s).hidden=s!==id);}
-async function renderHome(){const ss=(await all('sessions')).sort((a,b)=>b.start-a.start),box=$('#sess');box.textContent='';
+async function renderHome(){if(S.upd)return updNow();const ss=(await all('sessions')).sort((a,b)=>b.start-a.start),box=$('#sess');box.textContent='';
   if(!ss.length){box.innerHTML='<div class="empty">Chưa có phiên nào. Bấm “Phiên mới” để bắt đầu.</div>';return;}
   const cnt={};(await all('lines')).forEach(l=>cnt[l.sid]=(cnt[l.sid]||0)+1);
   ss.forEach(s=>{const b=document.createElement('button');b.className='si';
@@ -305,6 +308,7 @@ function banners(){const b=$('#bar');b.textContent='';const add=(cls,html,x)=>{c
   if(S.prov.cur==='groq'&&CFG.mode==='auto'&&!S.prov.manual)add('w','<span>⚠️ <b>Claude hết hạn mức – đang dịch bằng Groq.</b> Lý do: '+esc(S.prov.reason)+'. Sẽ tự thử lại Claude mỗi 12 phút.</span>');
   else if(S.prov.cur==='groq'&&S.prov.manual)add('w','<span>Đang dịch bằng <b>Groq</b> (bạn tự chọn). Bấm nhãn Groq ở góc trên để quay lại Claude.</span>');
   if(S.stt.mode==='safari')add('w','<span>🎙 <b>Chế độ dự phòng: nhận giọng bằng Safari</b> ('+esc(S.stt.reason)+'). Dùng 2 nút VI / 中文 để chọn ngôn ngữ đang nói. Sẽ thử lại Groq Whisper mỗi 10 phút.</span>');
+  if(S.upd&&S.run==='running')add('w','<span>⬆️ Có bản mới. App sẽ tự cập nhật khi bạn bấm Tạm dừng hoặc Kết thúc (không cắt ngang lúc đang nghe).</span>');
   if(S.errs.tr)add('e','<span>⛔ '+esc(S.errs.tr)+'</span>',()=>{S.errs.tr='';banners();});
   if(S.errs.stt)add('e','<span>⛔ '+esc(S.errs.stt)+'</span>',()=>{S.errs.stt='';banners();});
   const p=$('#prov');const eff=effProv();p.textContent=S.stt.mode==='safari'?eff+' · Safari':eff;p.className='badge '+(eff==='Groq'?'b-groq':'b-claude');}
@@ -314,7 +318,7 @@ async function setStt(mode,reason,until){S.stt={mode,reason:reason||'',until:unt
 
 /* ---------- Micro + VAD ---------- */
 const A={stream:null,ac:null,node:null,src:null,hp:null,sr:48000,on:false,pre:[],seg:null,speechRun:0,sil:0,voiced:0,nf:-60,lvl:-90};
-const FRAME=2048, PRE_FR=8, START_FR=3, END_FR=18, MAXSEC=18, MINVOICED=8;
+const FRAME=2048, PRE_FR=12, START_FR=3, END_FR=24, MAXSEC=20, MINVOICED=8;
 async function micStart(){
   A.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}});
   const AC=window.AudioContext||window.webkitAudioContext;A.ac=new AC();A.sr=A.ac.sampleRate;
@@ -342,7 +346,7 @@ function onFrame(f){if(!A.on||S.run!=='running')return;const d=dbOf(f);A.lvl=d;
   if(A.sil>=END_FR||A.seg.fr.length*FRAME/A.sr>=MAXSEC)flushSeg(false);}
 function flushSeg(force){const s=A.seg;A.seg=null;A.speechRun=0;A.sil=0;if(!s)return;if(s.voiced<MINVOICED)return;
   const n=s.fr.length*FRAME,buf=new Float32Array(n);s.fr.forEach((f,i)=>buf.set(f,i*FRAME));
-  const keep=s.fr.length-(force?0:Math.max(0,END_FR-4));const pcm=buf.subarray(0,Math.max(FRAME,keep*FRAME));
+  const keep=s.fr.length-(force?0:Math.max(0,END_FR-7));const pcm=buf.subarray(0,Math.max(FRAME,keep*FRAME));
   saveChunk(wav16k(pcm,A.sr),s.t);if(S.run==='running')listenSt();}
 function wav16k(x,sr){const r=sr/16000,n=Math.floor(x.length/r),b=new ArrayBuffer(44+n*2),v=new DataView(b);
   const w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i));};w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
@@ -372,7 +376,7 @@ async function goWhisper(msg){await setStt('whisper','');if(S.run==='running'){r
 let wake=null;
 async function wakeOn(){try{if('wakeLock' in navigator&&!wake){wake=await navigator.wakeLock.request('screen');wake.addEventListener('release',()=>{wake=null;});}}catch(e){}}
 function wakeOff(){try{wake&&wake.release();}catch(e){}wake=null;}
-function syncCtl(){const g=$('#go');g.classList.toggle('run',S.run==='running');g.textContent=S.run==='running'?'❚❚ Tạm dừng':S.run==='paused'?'● Nghe tiếp':'● Bắt đầu';
+function syncCtl(){if(S.upd&&S.run!=='running')setTimeout(updNow,300);const g=$('#go');g.classList.toggle('run',S.run==='running');g.textContent=S.run==='running'?'❚❚ Tạm dừng':S.run==='paused'?'● Nghe tiếp':'● Bắt đầu';
   $('#end').disabled=S.run==='idle'&&!(S.sess&&S.sess.state!=='ended'&&S.sess.state!=='idle');
   $('#fVi').classList.toggle('on',S.forced==='vi');$('#fZh').classList.toggle('on',S.forced==='zh');banners();}
 async function setSessState(s){if(!S.sess)return;S.sess.state=s;if(s==='ended')S.sess.end=Date.now();await put('sessions',S.sess);}
@@ -388,7 +392,7 @@ function force(l){S.forced=S.forced===l?null:l;syncCtl();
   if(rec&&S.run==='running'){recStop();recStart();}
   toast(S.forced?(S.forced==='vi'?'Đang ép: câu tiếp theo là TIẾNG VIỆT':'Đang ép: câu tiếp theo là 中文'):'Đã về tự nhận ngôn ngữ',1800);}
 $('#fVi').onclick=()=>force('vi');$('#fZh').onclick=()=>force('zh');
-document.addEventListener('visibilitychange',async()=>{if(document.visibilityState!=='visible')return;
+document.addEventListener('visibilitychange',async()=>{if(document.visibilityState!=='visible')return;checkUpd();
   if(S.run==='running'){await wakeOn();if(S.stt.mode==='whisper'){const dead=!A.stream||A.stream.getAudioTracks().some(t=>t.readyState!=='live');if(dead)micRestart();else if(A.ac&&A.ac.state!=='running')A.ac.resume().catch(()=>micRestart());}}
   pump();});
 window.addEventListener('online',()=>{S.online=true;banners();pump();});
@@ -401,12 +405,12 @@ function langOf(text,wl){if(/^(chinese|zh|mandarin|cantonese|yue)/i.test(wl||'')
   if(/[㐀-鿿]/.test(text))return 'zh';if(VIDIA.test(text))return 'vi';return null;}
 class ApiErr extends Error{constructor(api,status,kind,msg,retry){super(msg);this.api=api;this.status=status;this.kind=kind;this.retry=retry||0;}}
 async function readErr(r){let j=null,t='';try{t=await r.text();j=JSON.parse(t);}catch(e){}const m=((j&&j.error&&(j.error.message||j.error.type))||t.slice(0,200)||('HTTP '+r.status)).replace(/\.+\s*$/,'');return {j,m:String(m)};}
-async function whisper(wav,lang){
+async function whisper(wav,lang,prompt){
   if(CFG.simGS)throw new ApiErr('Groq Whisper',429,'quota','(giả lập) Groq Whisper hết hạn mức',600);
   const k=key('groq');if(!k)throw new ApiErr('Groq Whisper',401,'key','Chưa có Groq key');
-  const f=new FormData();f.append('file',new Blob([wav],{type:'audio/wav'}),'a.wav');f.append('model','whisper-large-v3-turbo');f.append('response_format','verbose_json');f.append('temperature','0');
+  const f=new FormData();f.append('file',new Blob([wav],{type:'audio/wav'}),'a.wav');f.append('model',CFG.wm||'whisper-large-v3');f.append('response_format','verbose_json');f.append('temperature','0');
   if(lang)f.append('language',lang);
-  f.append('prompt',lang==='zh'?'以下是工地会议的普通话对话。':lang==='vi'?'Cuộc họp tại công trường xây dựng.':'Cuộc họp công trường, tiếng Việt và tiếng Trung. 工地会议，越南语和普通话。');
+  if(prompt)f.append('prompt',prompt);
   let r;try{r=await fetch('https://api.groq.com/openai/v1/audio/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+k},body:f});}catch(e){throw new ApiErr('Groq Whisper',0,'net','Không gọi được Groq (mạng)');}
   if(!r.ok){const {m}=await readErr(r);const ra=+r.headers.get('retry-after')||0;
     if(r.status===401||r.status===403)throw new ApiErr('Groq Whisper',r.status,'key','Groq key sai hoặc không có quyền: '+m);
@@ -414,13 +418,35 @@ async function whisper(wav,lang){
     if(r.status>=500)throw new ApiErr('Groq Whisper',r.status,'busy','Groq lỗi máy chủ: '+m,5);
     throw new ApiErr('Groq Whisper',r.status,'bad','Groq Whisper từ chối đoạn âm thanh: '+m);}
   return r.json();}
+// Gợi ý cho Whisper đúng ngôn ngữ của lần nghe đó + 2 câu gần nhất cùng ngôn ngữ (giúp đoán đúng từ chuyên ngành, tên riêng)
+const PHINT={vi:'Cuộc họp tại công trường xây dựng, nói tiếng Việt: cốt thép, bê tông, cốp pha, dầm, sàn, cột, bản vẽ, nghiệm thu, tiến độ.',
+  zh:'以下是工地会议的普通话对话：钢筋、混凝土、模板、梁、板、柱、图纸、验收、进度。'};
+function hint(lang,id){const prev=S.lines.filter(x=>x.src===lang&&x.orig&&x.id<id&&x.status!=='err').slice(-2).map(x=>x.orig).join(' ');
+  let p=PHINT[lang]+(prev?' '+prev:'');return p.length>220?p.slice(p.length-220):p;}
+// Chấm điểm một kết quả Whisper: độ tự tin trung bình theo thời lượng, trừ điểm nếu chữ không giống ngôn ngữ đã ép hoặc bị lặp
+function wscore(j,lang){const tx=(j.text||'').trim();if(!tx)return -99;const segs=j.segments||[];let d=0,lp=0,rep=0;
+  segs.forEach(g=>{const w=Math.max(.1,(g.end||0)-(g.start||0));d+=w;lp+=(g.avg_logprob??-1)*w;if((g.compression_ratio||0)>2.4)rep=1;});
+  let sc=d?lp/d:-1;if(rep)sc-=.3;
+  const cjk=(tx.match(/[㐀-鿿]/g)||[]).length,lat=(tx.match(/[a-zA-ZÀ-ỹ]/g)||[]).length;
+  if(lang==='vi'){if(cjk)sc-=1;const ws=tx.split(/\s+/).filter(Boolean);if(ws.length>=3&&ws.filter(w=>VIDIA.test(w)).length/ws.length<.15)sc-=.6;}
+  else if(cjk<lat)sc-=1;
+  return sc;}
+const NOSP=j=>{const g=j.segments||[];return g.length?g.reduce((s,x)=>s+(x.no_speech_prob||0),0)/g.length:0;};
 async function doSTT(ch){const l=await get('lines',ch.lineId)||{id:ch.lineId,sid:ch.sid,t:ch.t,status:'stt'};
   status('Đang chuyển chữ…','busy');
-  let j=await whisper(ch.wav,ch.forced);let tx=(j.text||'').trim();
-  const segs=j.segments||[];const nsp=segs.length?segs.reduce((s,x)=>s+(x.no_speech_prob||0),0)/segs.length:0;
-  if(!tx||HALLU.test(tx)||(nsp>0.7)){await del('chunks',ch.id);await del('lines',l.id);S.lines=S.lines.filter(x=>x.id!==l.id);const e=document.getElementById('L'+l.id);if(e)e.remove();return;}
-  let src=ch.forced||langOf(tx,j.language);
-  if(!src){const g=/[぀-ヿ가-힯]/.test(tx)?'zh':'vi';j=await whisper(ch.wav,g);tx=(j.text||'').trim()||tx;src=g;}
+  let j=null,src=null;
+  if(ch.forced){j=await whisper(ch.wav,ch.forced,hint(ch.forced,l.id));src=ch.forced;}
+  else if(CFG.dual&&Date.now()>=(S.dualOff||0)){
+    const [a,b]=await Promise.allSettled([whisper(ch.wav,'vi',hint('vi',l.id)),whisper(ch.wav,'zh',hint('zh',l.id))]);
+    if(a.status==='fulfilled'&&b.status==='fulfilled'){const sv=wscore(a.value,'vi'),sz=wscore(b.value,'zh');
+      if(sv>=sz){j=a.value;src='vi';}else{j=b.value;src='zh';}l.alt={vi:(a.value.text||'').trim(),zh:(b.value.text||'').trim(),sv:+sv.toFixed(2),sz:+sz.toFixed(2)};}
+    else{const e=(a.status==='rejected'?a.reason:b.reason);if(e&&(e.kind==='net'||e.kind==='key'))throw e;
+      S.dualOff=Date.now()+15*60e3;toast('Groq đang giới hạn – tạm nghe 1 lần mỗi câu trong 15 phút',4000);}}
+  if(!j){j=await whisper(ch.wav,null,'');src=langOf((j.text||'').trim(),j.language);
+    if(src)j=await whisper(ch.wav,src,hint(src,l.id)).catch(()=>j);
+    else{const g=/[぀-ヿ가-힯]/.test(j.text||'')?'zh':'vi';j=await whisper(ch.wav,g,hint(g,l.id));src=g;}}
+  let tx=(j.text||'').trim();
+  if(!tx||HALLU.test(tx)||NOSP(j)>0.7){await del('chunks',ch.id);await del('lines',l.id);S.lines=S.lines.filter(x=>x.id!==l.id);const e=document.getElementById('L'+l.id);if(e)e.remove();return;}
   if(src==='zh')tx=toSimp(tx);
   Object.assign(l,{src,orig:tx,origRaw:j.text,status:'untr',via:'whisper'});await put('lines',l);await del('chunks',ch.id);upLine(l);}
 
@@ -529,11 +555,12 @@ $('#prov').onclick=async()=>{if(CFG.mode!=='auto'){toast('Chế độ dịch đa
 
 /* ---------- Sửa câu ---------- */
 let edId=null;
-function editLine(id){const l=S.lines.find(x=>x.id===id);if(!l||!l.orig)return;edId=id;$('#edO').textContent=l.orig;$('#edT').value=l.tr||'';$('#edS').hidden=false;}
+function editLine(id){const l=S.lines.find(x=>x.id===id);if(!l||!l.orig)return;edId=id;$('#edO').textContent=l.orig;$('#edT').value=l.tr||'';const o=l.src==='zh'?'vi':'zh',b=$('#edL');b.hidden=!(l.alt&&l.alt[o]);b.textContent=o==='vi'?'Sai: đây là tiếng Việt':'Sai: đây là tiếng Trung';$('#edS').hidden=false;}
 const edClose=()=>{$('#edS').hidden=true;edId=null;};
 $('#edX').onclick=edClose;
 $('#edOk').onclick=async()=>{const l=S.lines.find(x=>x.id===edId);if(!l)return edClose();const v=$('#edT').value.trim();if(v!==l.tr){l.tr=v;l.status=v?'edited':'untr';await saveLine(l);}edClose();};
 async function reTr(fn,label){const l=S.lines.find(x=>x.id===edId);if(!l)return;try{const tr=await fn(l);Object.assign(l,{tr,by:label,status:'done'});await saveLine(l);$('#edT').value=tr;toast('Đã dịch lại bằng '+(label==='claude'?'Claude':'Groq'));}catch(e){toast(e.message,5000);}}
+$('#edL').onclick=async()=>{const l=S.lines.find(x=>x.id===edId);if(!l||!l.alt)return;const o=l.src==='zh'?'vi':'zh';l.src=o;l.orig=o==='zh'?toSimp(l.alt[o]):l.alt[o];l.tr='';l.status='untr';l.by=null;await saveLine(l);edClose();S.trBlock=0;pump();toast('Đã đổi ngôn ngữ, đang dịch lại');};
 $('#edC').onclick=()=>reTr(viaClaude,'claude');$('#edG').onclick=()=>reTr(viaGroq,'groq');
 
 /* ---------- Phóng to cho người đối diện ---------- */
@@ -596,8 +623,15 @@ $('#back').onclick=()=>{if(S.run==='running'&&!confirm('Đang nghe. Về danh s�
   S.run='idle';show('#home');renderHome();};
 $('#newS').onclick=newSess;
 
+/* ---------- Tự cập nhật bản mới ---------- */
+// version.json đổi mỗi lần phát hành. Không nghe → tải lại ngay. Đang nghe → không cắt ngang, chờ lúc tạm dừng / kết thúc / về danh sách.
+const APPV='20261209.011638';let swReg=null;
+async function checkUpd(){if(!navigator.onLine||S.upd)return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=(await r.json()).v;
+  if(v&&v!==APPV){S.upd=v;try{swReg&&await swReg.update();}catch(e){}updNow();}}catch(e){}}
+function updNow(){if(!S.upd)return;if(S.run==='running'){banners();return;}location.reload();}
+
 /* ---------- Cài đặt ---------- */
-function openSet(){$('#kG').value=key('groq');$('#kC').value=key('claude');$('#mode').value=CFG.mode;$('#cm').value=CFG.cm;$('#sens2').value=CFG.sens;$('#sens2V').textContent=CFG.sens+' dB';
+function openSet(){$('#kG').value=key('groq');$('#kC').value=key('claude');$('#mode').value=CFG.mode;$('#cm').value=CFG.cm;$('#wm').value=CFG.wm;$('#dual').checked=CFG.dual;$('#sens2').value=CFG.sens;$('#sens2V').textContent=CFG.sens+' dB';
   $('#fsz').value=CFG.fs;$('#fszV').textContent=Math.round(CFG.fs*100)+'%';$('#simC').checked=CFG.simC;$('#simGT').checked=CFG.simGT;$('#simGS').checked=CFG.simGS;$('#rG').textContent=$('#rC').textContent='';
   if(navigator.storage&&navigator.storage.estimate)navigator.storage.estimate().then(e=>navigator.storage.persisted&&navigator.storage.persisted().then(p=>{$('#stor').textContent='Bộ nhớ đã dùng: '+(e.usage/1e6).toFixed(1)+' MB · lưu bền: '+(p?'có':'chưa (nên “Thêm vào MH chính”)');}));
   $('#setS').hidden=false;}
@@ -617,6 +651,7 @@ $('#tC').onclick=async()=>{setKey('claude',$('#kC').value.trim());const r=$('#rC
   catch(e){r.className='res bad';r.textContent='✗ '+e.message;}finally{CFG.simC=sim;}};
 $('#mode').onchange=()=>{CFG.mode=$('#mode').value;saveCfg();banners();};
 $('#cm').onchange=()=>{CFG.cm=$('#cm').value;saveCfg();};
+$('#wm').onchange=()=>{CFG.wm=$('#wm').value;saveCfg();};$('#dual').onchange=()=>{CFG.dual=$('#dual').checked;S.dualOff=0;saveCfg();};
 function setSens(v){CFG.sens=+v;saveCfg();$('#sens').value=v;$('#sens2').value=v;$('#sensV').textContent=v+' dB';$('#sens2V').textContent=v+' dB';meter(A.lvl,Math.max(CFG.sens,A.nf+9));}
 $('#sens').oninput=e=>setSens(e.target.value);$('#sens2').oninput=e=>setSens(e.target.value);
 $('#fsz').oninput=e=>{CFG.fs=+e.target.value;saveCfg();document.documentElement.style.setProperty('--fs',CFG.fs);$('#fszV').textContent=Math.round(CFG.fs*100)+'%';};
@@ -628,7 +663,8 @@ document.querySelectorAll('.sheet').forEach(s=>s.addEventListener('click',e=>{if
   setSens(CFG.sens);meter(-90,CFG.sens);
   const ss=(await all('sessions')).sort((a,b)=>b.start-a.start);const live=ss.find(s=>s.state==='running'||s.state==='paused');
   if(live)openSess(live.id);else{show('#home');renderHome();}
-  if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+  if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{swReg=r;}).catch(()=>{});
+  setTimeout(checkUpd,3000);setInterval(checkUpd,3*60e3);
   pump();})();
 })();
 </script>
