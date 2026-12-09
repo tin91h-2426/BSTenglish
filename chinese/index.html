@@ -474,7 +474,13 @@ function recStart(){if(!SR){S.errs.stt='Safari trên máy này không có nhận
   rec.onend=()=>{if(S.run==='running'&&S.stt.mode==='safari'&&rec)setTimeout(()=>{try{rec&&rec.start();}catch(e){}},250);};
   try{rec.start();}catch(e){}status('Đang nghe (Safari dự phòng – '+(S.forced==='zh'?'中文':'Tiếng Việt')+')','listen');return true;}
 function recStop(){if(rec){const r=rec;rec=null;try{r.onend=null;r.stop();}catch(e){}}}
-async function listenStart(){if(S.stt.mode==='safari'&&recStart())return;liveConnect();await micStart();listenSt();}
+// đo đường mạng từ máy này tới Groq (3 lượt gọi nhỏ): lượt đầu gồm cả bắt tay, 2 lượt sau là độ trễ mỗi lượt gọi
+const NET={at:0,cold:0,warm:0};
+async function netPing(){const k=key('groq');if(!k||!navigator.onLine||Date.now()-NET.at<60e3)return;NET.at=Date.now();const ts=[];
+  for(let i=0;i<3;i++){const t=Date.now();try{const r=await tfetch('https://api.groq.com/openai/v1/models?p='+i,{headers:{Authorization:'Bearer '+k},cache:'no-store'},8000);await r.text();ts.push(Date.now()-t);}catch(e){ts.push(8000);}}
+  NET.cold=ts[0];NET.warm=Math.min(ts[1],ts[2]);
+  if(NET.warm>700)toast('Mạng từ máy này tới máy chủ dịch rất chậm: '+String(Math.round(NET.warm/100)/10).replace('.',',')+' giây mỗi lượt gọi (bình thường 0,2). Thử tắt VPN / Chuyển tiếp bảo mật iCloud, hoặc đổi Wi‑Fi ↔ 4G.',9000);}
+async function listenStart(){netPing();if(S.stt.mode==='safari'&&recStart())return;liveConnect();await micStart();listenSt();}
 function listenStop(){recStop();micStop();setTimeout(()=>{if(S.run!=='running'&&!LV.q.length)liveClose();},LV.q.length?10000:0);}
 async function goSafari(reason){const was=S.stt.mode;await setStt('safari',reason);if(was!=='safari'&&S.run==='running'){micStop();if(!recStart()){await micStart();}}}
 async function goWhisper(msg){const was=S.stt.mode;await setStt('whisper','');if(S.run==='running'&&was==='safari'){recStop();try{await micStart();listenSt();}catch(e){}}if(msg)toast(msg);}
@@ -701,7 +707,7 @@ async function doTranslate(l){status('Đang dịch…','busy');const t0=Date.now
     catch(e){pp.stop();pc.stop();upLine(l);throw e;}finally{clearTimeout(tm);pc.stop();}}
   if(pp)pp.stop();
   if(!tr)throw new ApiErr(by==='groq'?'Groq':'Claude',200,'bad','Bản dịch trống');
-  setTr(l,tr);Object.assign(l,{by,status:'done'});if(l.ce&&!l.lat){l.lat=Math.round((Date.now()-l.ce)/100)/10;if(l.s0&&l.s1){const f=x=>String(Math.round(x/100)/10).replace('.',',');l.latd='chờ '+f(l.s0-l.ce+Math.max(0,t0-l.s1))+' · nghe '+f(l.s1-l.s0)+' · dịch '+f(Date.now()-t0);const lg=lagSince(l.ce);if(lg>500)l.latd+=' · máy giật '+f(lg);}}delete l.redo;await saveLine(l);S.errs.tr='';banners();}
+  setTr(l,tr);Object.assign(l,{by,status:'done'});if(l.ce&&!l.lat){l.lat=Math.round((Date.now()-l.ce)/100)/10;if(l.s0&&l.s1){const f=x=>String(Math.round(x/100)/10).replace('.',',');l.latd='chờ '+f(l.s0-l.ce+Math.max(0,t0-l.s1))+' · nghe '+f(l.s1-l.s0)+' · dịch '+f(Date.now()-t0);const lg=lagSince(l.ce);if(lg>500)l.latd+=' · máy giật '+f(lg);if(NET.warm)l.latd+=' · mạng '+f(NET.warm);}}delete l.redo;await saveLine(l);S.errs.tr='';banners();}
 
 /* ---------- Hàng đợi: chuyển chữ trước, dịch sau, không bao giờ bỏ câu ---------- */
 // 2 làn, mỗi làn chạy tối đa PAR câu cùng lúc: nói liên tục ra câu nhanh hơn một lượt gọi mạng, chạy lần lượt sẽ dồn hàng và trễ dần
@@ -829,7 +835,7 @@ $('#newS').onclick=newSess;
 
 /* ---------- Tự cập nhật bản mới ---------- */
 // version.json đổi mỗi lần phát hành. Không nghe → tải lại ngay. Đang nghe → không cắt ngang, chờ lúc tạm dừng / kết thúc / về danh sách.
-const APPV='v1.12';let swReg=null;
+const APPV='v1.13';let swReg=null;
 async function checkUpd(){if(!navigator.onLine||S.upd)return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=(await r.json()).v;
   if(v&&v!==APPV){S.upd=v;try{swReg&&await swReg.update();}catch(e){}updNow();}}catch(e){}}
 function updNow(){if(!S.upd)return;if(S.run==='running'){banners();return;}location.reload();}
