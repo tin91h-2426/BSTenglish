@@ -637,7 +637,8 @@ const GEXTRA={'qwen/qwen3-32b':{reasoning_effort:'none'},'openai/gpt-oss-120b':{
 async function groqChat(sys,u,onDelta){
   if(CFG.simGT)throw new ApiErr('Groq',429,'quota','(giả lập) Groq dịch hết hạn mức',600);
   const k=key('groq');if(!k)throw new ApiErr('Groq',401,'key','Chưa có Groq key');
-  let last=null;
+  let last=null,busy=0;
+  for(let pass=0;pass<3;pass++){if(pass){if(!busy||key('claude')&&CFG.mode!=='groq')break;await sleep(busy*1000);busy=0;}
   for(const m of GMODELS){if((S.groqDead[m]||0)>Date.now())continue;
     for(let extra=1;extra>=0;extra--){const body=Object.assign({model:m,temperature:0.2,max_completion_tokens:1024,messages:[{role:'system',content:sys},{role:'user',content:u}]},extra?GEXTRA[m]||{}:{},onDelta?{stream:true}:{});
       let r;try{r=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+k,'content-type':'application/json'},body:JSON.stringify(body)});}catch(e){throw new ApiErr('Groq',0,'net','Không gọi được Groq (mạng)');}
@@ -651,10 +652,10 @@ async function groqChat(sys,u,onDelta){
       const {m:msg}=await readErr(r);const ra=+r.headers.get('retry-after')||0;
       if(r.status===401||r.status===403)throw new ApiErr('Groq',r.status,'key','Groq key sai hoặc không có quyền');
       if(r.status===400&&extra&&GEXTRA[m])continue;
-      if(r.status===429&&!/per day|TPD|RPD/i.test(msg)&&ra<=20){await sleep((ra||3)*1000);continue;}
+      if(r.status===429&&!/per day|TPD|RPD/i.test(msg)&&ra<=20){S.groqDead[m]=Date.now()+Math.max(ra,2)*1000;busy=Math.min(busy||99,Math.max(ra,2));last=new ApiErr('Groq',429,'rate','Groq giới hạn tốc độ',ra||3);break;}
       if(r.status===429||r.status===404||r.status===400){S.groqDead[m]=Date.now()+(r.status===429?Math.max(ra,600)*1000:3600e3);last=new ApiErr('Groq',r.status,'quota','Groq hết hạn mức ('+m+'): '+msg,ra);break;}
       if(r.status>=500){last=new ApiErr('Groq',r.status,'busy','Groq lỗi máy chủ');break;}
-      last=new ApiErr('Groq',r.status,'bad','Groq từ chối: '+msg);break;}}
+      last=new ApiErr('Groq',r.status,'bad','Groq từ chối: '+msg);break;}}}
   throw last||new ApiErr('Groq',429,'quota','Groq: mọi model dịch đều đang hết hạn mức');}
 // Câu Việt→Trung có thể kèm dòng pinyin: tách dòng có chữ Hán (bản dịch) và dòng Latin (phiên âm)
 function setTr(l,t){t=String(t||'');delete l.py;if(l.src!=='zh'){const ls=t.split(/\n+/).map(x=>x.trim()).filter(Boolean);
@@ -807,7 +808,7 @@ $('#newS').onclick=newSess;
 
 /* ---------- Tự cập nhật bản mới ---------- */
 // version.json đổi mỗi lần phát hành. Không nghe → tải lại ngay. Đang nghe → không cắt ngang, chờ lúc tạm dừng / kết thúc / về danh sách.
-const APPV='v1.9';let swReg=null;
+const APPV='v1.10';let swReg=null;
 async function checkUpd(){if(!navigator.onLine||S.upd)return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=(await r.json()).v;
   if(v&&v!==APPV){S.upd=v;try{swReg&&await swReg.update();}catch(e){}updNow();}}catch(e){}}
 function updNow(){if(!S.upd)return;if(S.run==='running'){banners();return;}location.reload();}
