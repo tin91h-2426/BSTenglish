@@ -48,6 +48,9 @@ header h1{flex:1;min-width:0;margin:0;font-size:17px;font-weight:650;white-space
 .ln .o{color:var(--mut);font-size:calc(14px*var(--fs));margin-top:3px;word-break:break-word}
 .ln .t{font-size:calc(21px*var(--fs));font-weight:600;margin-top:2px;word-break:break-word;line-height:1.35}
 .ln.vi .t{color:var(--vz)}.ln.zh .t{color:var(--zv)}
+.ln.vi .t{font-size:calc(18px*var(--fs));font-weight:500}  /* chữ Hán nhìn to hơn chữ Latin cùng cỡ: thu nhỏ cho bằng câu dịch tiếng Việt */
+.ln .py{color:var(--vz);opacity:.8;font-size:calc(15px*var(--fs));margin-top:1px;word-break:break-word}
+#bigv .bpy{font-size:min(6vw,30px);color:var(--vz);opacity:.85;margin-top:10px;word-break:break-word}
 .ln .st{font-size:13px;color:var(--warnb);font-weight:600;margin-top:2px}
 .ln.err .st{color:var(--errb)}
 mark{background:#fde047;color:#111;border-radius:2px}
@@ -158,7 +161,12 @@ summary{font-weight:650;min-height:32px;display:flex;align-items:center}
   <div class="fld"><label for="kC">Claude API key (dịch chính)</label>
     <input id="kC" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-…">
     <div class="row" style="margin-top:6px"><button class="btn" id="tC">Kiểm tra key</button><button class="btn" id="eC">Hiện</button><button class="btn d" id="xC">Xóa key</button></div>
-    <div class="res" id="rC"></div>
+    <div class="res" id="rC"></div></div>
+  <div class="fld"><label for="kM">Gemini API key (nghe dự phòng khi Groq hết lượt – không bắt buộc)</label>
+    <input id="kM" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza…">
+    <div class="row" style="margin-top:6px"><button class="btn" id="tM">Kiểm tra key</button><button class="btn" id="eM">Hiện</button><button class="btn d" id="xM">Xóa key</button></div>
+    <div class="res" id="rM"></div>
+    <p class="note">Lấy key miễn phí ở aistudio.google.com. Thứ tự nghe: Groq Whisper → Gemini → Safari. Lưu ý: với gói miễn phí, Google có thể dùng âm thanh gửi lên để cải thiện sản phẩm; họp có thông tin nhạy cảm thì để trống ô này hoặc bật trả phí cho Gemini.</p>
     <p class="note">Key chỉ lưu trên máy này, không có trong file xuất ra.</p></div>
   <div class="fld"><label for="mode">Chế độ dịch</label>
     <select id="mode"><option value="auto">Tự động (Claude, hết hạn mức thì Groq)</option><option value="claude">Chỉ Claude</option><option value="groq">Chỉ Groq</option></select></div>
@@ -166,6 +174,7 @@ summary{font-weight:650;min-height:32px;display:flex;align-items:center}
     <select id="cm"><option value="claude-haiku-5-5">Haiku 5.5 – nhanh, rẻ (khuyên dùng)</option><option value="claude-sonnet-5-5">Sonnet 5.5 – chất lượng cao hơn, đắt hơn ~20 lần</option></select></div>
   <div class="fld"><label for="wm">Nhận giọng (Groq Whisper)</label>
     <select id="wm"><option value="whisper-large-v3">Large v3 – chính xác nhất (khuyên dùng)</option><option value="whisper-large-v3-turbo">Large v3 Turbo – nhanh hơn, kém chính xác hơn với tiếng Việt</option></select>
+    <label style="display:flex;gap:8px;align-items:center;margin-bottom:8px;font-weight:400"><input type="checkbox" id="pyck" style="width:22px;height:22px"> Câu Việt → Trung: hiện thêm phiên âm pinyin dưới chữ Hán</label>
     <label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-weight:400"><input type="checkbox" id="dual" style="width:22px;height:22px"> Nghe kỹ: nghe mỗi câu theo cả tiếng Việt lẫn tiếng Trung rồi chọn bản đúng hơn (tốn lượt Groq gấp đôi; nếu chạm giới hạn sẽ tự tạm về nghe 1 lần)</label>
     <label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-weight:400"><input type="checkbox" id="merge" style="width:22px;height:22px"> Gộp câu ngắn (tiết kiệm lượt): câu dưới 4 giây chờ thêm 1,5 giây, có người nói tiếp thì gửi chung một lần. Tiết kiệm khoảng 30–50% lượt Groq, chữ dịch hiện chậm hơn 1–2 giây với câu ngắn.</label></div>
   <div class="fld"><label for="sens2">Độ nhạy micro: <span id="sens2V"></span></label>
@@ -177,6 +186,7 @@ summary{font-weight:650;min-height:32px;display:flex;align-items:center}
     <label class="ck"><input type="checkbox" id="simC"> Giả lập Claude hết hạn mức</label>
     <label class="ck"><input type="checkbox" id="simGT"> Giả lập Groq dịch hết hạn mức</label>
     <label class="ck"><input type="checkbox" id="simGS"> Giả lập Groq Whisper hết hạn mức</label>
+    <label class="ck"><input type="checkbox" id="simGM"> Giả lập Gemini hết hạn mức</label>
     <p class="note" id="stor"></p>
   </details>
   <button class="btn p" id="setX" style="width:100%">Xong</button>
@@ -210,7 +220,7 @@ summary{font-weight:650;min-height:32px;display:flex;align-items:center}
 <!-- ===== Phóng to ===== -->
 <div id="bigv" hidden>
   <div class="row" style="justify-content:space-between"><button class="btn" id="bvFlip">⇅ Lật cho người đối diện</button><button class="btn p" id="bvX">Đóng</button></div>
-  <div class="bt"><div class="bo" id="bvO"></div><div class="btx" id="bvT">—</div></div>
+  <div class="bt"><div class="bo" id="bvO"></div><div class="btx" id="bvT">—</div><div class="bpy" id="bvP"></div></div>
 </div>
 
 <div id="toast"></div>
@@ -232,7 +242,7 @@ const toSimp=s=>Array.from(String(s||'')).map(c=>TS.get(c)||c).join('');
 
 /* ---------- Cài đặt (máy này) ---------- */
 const LS={get:(k,d)=>{try{const v=localStorage.getItem('bstc.'+k);return v==null?d:JSON.parse(v);}catch(e){return d;}},set:(k,v)=>{try{localStorage.setItem('bstc.'+k,JSON.stringify(v));}catch(e){}}};
-const CFG=Object.assign({mode:'auto',cm:'claude-haiku-5-5',wm:'whisper-large-v3',dual:true,merge:false,sens:-42,fs:1,simC:false,simGT:false,simGS:false},LS.get('cfg',{}));
+const CFG=Object.assign({mode:'auto',cm:'claude-haiku-5-5',wm:'whisper-large-v3',dual:true,merge:false,py:true,sens:-42,fs:1,simC:false,simGT:false,simGS:false,simGM:false},LS.get('cfg',{}));
 const saveCfg=()=>LS.set('cfg',CFG);
 const key=k=>{try{return localStorage.getItem('bstc.key.'+k)||'';}catch(e){return '';}};
 const setKey=(k,v)=>{try{if(v)localStorage.setItem('bstc.key.'+k,v);else localStorage.removeItem('bstc.key.'+k);}catch(e){}};
@@ -283,8 +293,8 @@ const LBL={vi:'VI → 中',zh:'中 → VI'};
 function lineHTML(l){const q=S.q;const hl=s=>{const e=esc(s);if(!q)return e;const i=e.toLowerCase().indexOf(esc(q).toLowerCase());return i<0?e:e.slice(0,i)+'<mark>'+e.slice(i,i+esc(q).length)+'</mark>'+e.slice(i+esc(q).length);};
   let stx='';if(l.status==='stt')stx='⏳ đang chuyển chữ…';else if(l.status==='untr')stx='⏳ chưa dịch'+(S.errs.tr?' – sẽ tự dịch lại':'');else if(l.status==='err')stx='⚠ '+(l.note||'không nhận được chữ');
   const by=l.status==='edited'?'✍️ sửa tay':l.by==='claude'?'Ⓒ Claude':l.by==='groq'?'Ⓖ Groq':'';
-  return '<div class="h"><span class="tg">'+(l.src?LBL[l.src]:'…')+'</span><span>'+hms(l.t)+'</span>'+(l.via==='safari'?'<span>· Safari</span>':'')+'<span class="by">'+by+(l.redo?' ↻':'')+'</span></div>'+
-    (l.orig?'<div class="o">'+hl(l.orig)+'</div>':'')+(l.tr?'<div class="t">'+hl(l.tr)+'</div>':'')+(stx?'<div class="st">'+stx+'</div>':'');}
+  return '<div class="h"><span class="tg">'+(l.src?LBL[l.src]:'…')+'</span><span>'+hms(l.t)+'</span>'+(l.via==='safari'?'<span>· Safari</span>':l.via==='gemini'?'<span>· Gemini</span>':'')+'<span class="by">'+by+(l.redo?' ↻':'')+'</span></div>'+
+    (l.orig?'<div class="o">'+hl(l.orig)+'</div>':'')+(l.tr?'<div class="t">'+hl(l.tr)+'</div>':'')+(l.py&&CFG.py?'<div class="py">'+esc(l.py)+'</div>':'')+(stx?'<div class="st">'+stx+'</div>':'');}
 function renderList(toEnd){const q=(S.q||'').toLowerCase();list.textContent='';
   const ls=q?S.lines.filter(l=>(l.orig||'').toLowerCase().includes(q)||(l.tr||'').toLowerCase().includes(q)):S.lines;
   if(!ls.length){list.innerHTML='<div class="empty">'+(q?'Không tìm thấy.':'Bấm “Bắt đầu” rồi nói. Câu tiếng Việt sẽ dịch sang tiếng Trung giản thể, câu tiếng Trung dịch sang tiếng Việt.')+'</div>';return;}
@@ -308,11 +318,12 @@ function banners(){const b=$('#bar');b.textContent='';const add=(cls,html,x)=>{c
   if(!S.online)add('e','<span>📵 <b>Mất mạng</b> – vẫn ghi âm và lưu câu; có mạng lại sẽ tự chuyển chữ và dịch bù.</span>');
   if(S.prov.cur==='groq'&&CFG.mode==='auto'&&!S.prov.manual)add('w','<span>⚠️ <b>Claude hết hạn mức – đang dịch bằng Groq.</b> Lý do: '+esc(S.prov.reason)+'. Sẽ tự thử lại Claude mỗi 12 phút.</span>');
   else if(S.prov.cur==='groq'&&S.prov.manual)add('w','<span>Đang dịch bằng <b>Groq</b> (bạn tự chọn). Bấm nhãn Groq ở góc trên để quay lại Claude.</span>');
+  if(S.stt.mode==='gemini')add('w','<span>🎙 <b>Đang nghe bằng Gemini</b> ('+esc(S.stt.reason)+'). Sẽ thử lại Groq Whisper mỗi 10 phút.</span>');
   if(S.stt.mode==='safari')add('w','<span>🎙 <b>Chế độ dự phòng: nhận giọng bằng Safari</b> ('+esc(S.stt.reason)+'). Dùng 2 nút VI / 中文 để chọn ngôn ngữ đang nói. Sẽ thử lại Groq Whisper mỗi 10 phút.</span>');
   if(S.upd&&S.run==='running')add('w','<span>⬆️ Có bản mới. App sẽ tự cập nhật khi bạn bấm Tạm dừng hoặc Kết thúc (không cắt ngang lúc đang nghe).</span>');
   if(S.errs.tr)add('e','<span>⛔ '+esc(S.errs.tr)+'</span>',()=>{S.errs.tr='';banners();});
   if(S.errs.stt)add('e','<span>⛔ '+esc(S.errs.stt)+'</span>',()=>{S.errs.stt='';banners();});
-  const p=$('#prov');const eff=effProv();p.textContent=S.stt.mode==='safari'?eff+' · Safari':eff;p.className='badge '+(eff==='Groq'?'b-groq':'b-claude');}
+  const p=$('#prov');const eff=effProv();p.textContent=S.stt.mode==='safari'?eff+' · Safari':S.stt.mode==='gemini'?eff+' · Gemini':eff;p.className='badge '+(eff==='Groq'?'b-groq':'b-claude');}
 function effProv(){if(CFG.mode==='groq')return 'Groq';if(CFG.mode==='claude')return 'Claude';return S.prov.cur==='groq'?'Groq':'Claude';}
 async function setProv(cur,reason,manual){S.prov={cur,reason:reason||'',manual:!!manual,at:Date.now(),probe:Date.now()};await stateSet('prov',S.prov);banners();}
 async function setStt(mode,reason,until){S.stt={mode,reason:reason||'',until:until||0,probe:Date.now()};await stateSet('stt',S.stt);banners();}
@@ -380,7 +391,7 @@ function recStop(){if(rec){const r=rec;rec=null;try{r.onend=null;r.stop();}catch
 async function listenStart(){if(S.stt.mode==='safari'&&recStart())return;await micStart();listenSt();}
 function listenStop(){recStop();micStop();}
 async function goSafari(reason){const was=S.stt.mode;await setStt('safari',reason);if(was!=='safari'&&S.run==='running'){micStop();if(!recStart()){await micStart();}}}
-async function goWhisper(msg){await setStt('whisper','');if(S.run==='running'){recStop();try{await micStart();listenSt();}catch(e){}}if(msg)toast(msg);}
+async function goWhisper(msg){const was=S.stt.mode;await setStt('whisper','');if(S.run==='running'&&was==='safari'){recStop();try{await micStart();listenSt();}catch(e){}}if(msg)toast(msg);}
 
 /* ---------- Điều khiển phiên ---------- */
 let wake=null;
@@ -392,7 +403,7 @@ function syncCtl(){if(S.upd&&S.run!=='running')setTimeout(updNow,300);const g=$(
 async function setSessState(s){if(!S.sess)return;S.sess.state=s;if(s==='ended')S.sess.end=Date.now();await put('sessions',S.sess);}
 $('#go').onclick=async()=>{
   if(S.run==='running'){S.run='paused';listenStop();wakeOff();await setSessState('paused');status('Tạm dừng','');syncCtl();return;}
-  if(!key('groq')&&S.stt.mode==='whisper'){toast('Chưa có Groq key – dán key trong Cài đặt.');openSet();return;}
+  if(!key('groq')&&S.stt.mode==='whisper'){if(key('gemini'))await setStt('gemini','chưa có Groq key');else{toast('Chưa có Groq key – dán key trong Cài đặt.');openSet();return;}}
   if(S.sess.state==='ended'){if(!confirm('Phiên đã kết thúc. Nghe tiếp vào phiên này?'))return;S.sess.end=0;}
   try{S.run='running';await listenStart();await wakeOn();await setSessState('running');syncCtl();
     if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});}
@@ -403,7 +414,7 @@ function force(l){S.forced=S.forced===l?null:l;syncCtl();
   toast(S.forced?(S.forced==='vi'?'Đang ép: câu tiếp theo là TIẾNG VIỆT':'Đang ép: câu tiếp theo là 中文'):'Đã về tự nhận ngôn ngữ',1800);}
 $('#fVi').onclick=()=>force('vi');$('#fZh').onclick=()=>force('zh');
 document.addEventListener('visibilitychange',async()=>{if(document.visibilityState!=='visible')return;checkUpd();
-  if(S.run==='running'){await wakeOn();if(S.stt.mode==='whisper'){const dead=!A.stream||A.stream.getAudioTracks().some(t=>t.readyState!=='live');if(dead)micRestart();else if(A.ac&&A.ac.state!=='running')A.ac.resume().catch(()=>micRestart());}}
+  if(S.run==='running'){await wakeOn();if(S.stt.mode!=='safari'){const dead=!A.stream||A.stream.getAudioTracks().some(t=>t.readyState!=='live');if(dead)micRestart();else if(A.ac&&A.ac.state!=='running')A.ac.resume().catch(()=>micRestart());}}
   pump();});
 window.addEventListener('pagehide',()=>releaseHold());
 window.addEventListener('online',()=>{S.online=true;banners();pump();});
@@ -443,8 +454,38 @@ function wscore(j,lang){const tx=(j.text||'').trim();if(!tx)return -99;const seg
   else if(cjk<lat)sc-=1;
   return sc;}
 const NOSP=j=>{const g=j.segments||[];return g.length?g.reduce((s,x)=>s+(x.no_speech_prob||0),0)/g.length:0;};
+/* ---------- Gemini: nghe dự phòng khi Groq Whisper hết lượt ---------- */
+const GEMS=['gemini-flash-latest','gemini-2.5-flash','gemini-flash-lite-latest','gemini-2.5-flash-lite'];  // model nào bị khai tử (404) thì tạm bỏ 1 giờ, thử model sau
+const GPROMPT='This audio is one utterance from a construction-site meeting between Vietnamese and Chinese speakers. Transcribe it verbatim in the language actually spoken: Vietnamese with full diacritics, or Mandarin in Simplified Chinese characters. Do not translate, summarize or add anything. If there is no intelligible speech, return lang "none" and empty text.';
+function b64(buf){const u=new Uint8Array(buf);let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s);}
+async function gemCall(body,want){const k=key('gemini');if(!k)throw new ApiErr('Gemini',401,'key','Chưa có Gemini key');S.gemDead=S.gemDead||{};let last=null;
+  for(const m of GEMS){if((S.gemDead[m]||0)>Date.now())continue;
+    for(let think=1;think>=0;think--){const b=JSON.parse(JSON.stringify(body));if(think)b.generationConfig=Object.assign({},b.generationConfig,{thinkingConfig:{thinkingBudget:0}});
+      let r;try{r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+m+':generateContent',{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':k},body:JSON.stringify(b)});}
+      catch(e){throw new ApiErr('Gemini',0,'net','Không gọi được Gemini (mạng)');}
+      if(r.ok){const j=await r.json();const t=(((j.candidates||[])[0]||{}).content||{}).parts||[];return {m,text:t.map(p=>p.text||'').join('')};}
+      const {m:msg}=await readErr(r);const ra=+((msg.match(/retry in ([\d.]+)s/i)||[])[1]||r.headers.get('retry-after')||0);
+      if(r.status===400&&think&&/think/i.test(msg))continue;
+      if(r.status===401||r.status===403||/API key|API_KEY/i.test(msg))throw new ApiErr('Gemini',r.status,'key','Gemini key sai hoặc không có quyền: '+msg);
+      if(r.status===404){S.gemDead[m]=Date.now()+3600e3;last=new ApiErr('Gemini',404,'quota','Model '+m+' không dùng được');break;}
+      if(r.status===429){if(/per ?day|PerDay|daily/i.test(msg)||ra>60){S.gemDead[m]=Date.now()+Math.max(ra,3600)*1000;last=new ApiErr('Gemini',429,'quota','Gemini hết hạn mức ('+m+'): '+msg,ra);break;}
+        throw new ApiErr('Gemini',429,'rate','Gemini giới hạn tốc độ',Math.ceil(ra)||10);}
+      if(r.status>=500)throw new ApiErr('Gemini',r.status,'busy','Gemini lỗi máy chủ: '+msg,5);
+      throw new ApiErr('Gemini',r.status,'bad','Gemini từ chối: '+msg);}}
+  throw last||new ApiErr('Gemini',429,'quota','Gemini: mọi model đều đang hết hạn mức');}
+async function gemini(wav,forced){if(CFG.simGM)throw new ApiErr('Gemini',429,'quota','(giả lập) Gemini hết hạn mức',600);
+  const p=GPROMPT+(forced?' The speaker is speaking '+(forced==='zh'?'Mandarin Chinese':'Vietnamese')+'.':'');
+  const o=await gemCall({contents:[{role:'user',parts:[{inline_data:{mime_type:'audio/wav',data:b64(wav)}},{text:p}]}],
+    generationConfig:{temperature:0,maxOutputTokens:1024,responseMimeType:'application/json',responseSchema:{type:'OBJECT',properties:{lang:{type:'STRING',enum:['vi','zh','none']},text:{type:'STRING'}},required:['lang','text']}}});
+  let j;try{j=JSON.parse(o.text);}catch(e){j={lang:'',text:o.text};}return j;}
+async function gemPing(){const o=await gemCall({contents:[{role:'user',parts:[{text:'Reply with OK.'}]}],generationConfig:{maxOutputTokens:8}});return o.m;}
+const gemOK=()=>!!key('gemini')&&Date.now()>=(S.gemUntil||0);
 async function doSTT(ch){const l=await get('lines',ch.lineId)||{id:ch.lineId,sid:ch.sid,t:ch.t,status:'stt'};
   status('Đang chuyển chữ…','busy');
+  if(S.stt.mode==='gemini'){const g=await gemini(ch.wav,ch.forced);let tx=String(g.text||'').trim();
+    if(!tx||g.lang==='none'||HALLU.test(tx)){await del('chunks',ch.id);await del('lines',l.id);S.lines=S.lines.filter(x=>x.id!==l.id);const e=document.getElementById('L'+l.id);if(e)e.remove();return;}
+    const src=ch.forced||(g.lang==='zh'||g.lang==='vi'?g.lang:langOf(tx,'')||'vi');if(src==='zh')tx=toSimp(tx);
+    Object.assign(l,{src,orig:tx,origRaw:g.text,status:'untr',via:'gemini'});await put('lines',l);await del('chunks',ch.id);upLine(l);return;}
   let j=null,src=null;
   if(ch.forced){j=await whisper(ch.wav,ch.forced,hint(ch.forced,l.id));src=ch.forced;}
   else if(CFG.dual&&Date.now()>=(S.dualOff||0)){
@@ -466,11 +507,12 @@ Translate the line you are given into the target language, naturally and concise
 - Chinese output must always be Simplified Chinese (简体中文), never Traditional.
 - Keep construction terminology exact (rebar/thép/钢筋, formwork/cốp pha/模板, concrete/bê tông/混凝土, post-tensioning PT/预应力, etc.), and keep numbers, units, dimensions, grid lines and names unchanged.
 - The line comes from speech recognition and may contain recognition mistakes; if a mistake is obvious from context, translate what the speaker meant.
-- Reply with the translation only: no explanations, no quotes, no notes, no romanization.`;
+- Reply with the translation only: no explanations, no quotes, no notes, no romanization unless the request asks for pinyin.`;
 function userMsg(l){const prev=S.lines.filter(x=>x.sid===l.sid&&x.id<l.id&&x.orig).slice(-4);
   const ctx=prev.map(x=>'['+(x.src==='zh'?'ZH':'VI')+'] '+x.orig+(x.tr?' => '+x.tr:'')).join('\n');
   const dir=l.src==='zh'?'from Simplified Chinese into Vietnamese':'from Vietnamese into Simplified Chinese';
-  return (ctx?'Earlier lines (context only, do not translate):\n'+ctx+'\n\n':'')+'Translate this line '+dir+':\n'+l.orig;}
+  const py=l.src!=='zh'&&CFG.py?'\nReply with exactly two lines: line 1 the Simplified Chinese translation; line 2 its Hanyu Pinyin with tone marks, words separated by spaces. Nothing else.':'';
+  return (ctx?'Earlier lines (context only, do not translate):\n'+ctx+'\n\n':'')+'Translate this line '+dir+':\n'+l.orig+py;}
 function clean(t,src){t=String(t||'').replace(/<think>[\s\S]*?<\/think>/gi,'').replace(/^\s*(translation|bản dịch|译文)\s*[:：]\s*/i,'').trim().replace(/^["“「](.*)["”」]$/s,'$1').trim();return src==='vi'?toSimp(t):t;}
 async function claude(sys,u,maxT){
   if(CFG.simC)throw new ApiErr('Claude',400,'quota','(giả lập) Your credit balance is too low');
@@ -506,6 +548,11 @@ async function groqChat(sys,u){
       if(r.status>=500){last=new ApiErr('Groq',r.status,'busy','Groq lỗi máy chủ');break;}
       last=new ApiErr('Groq',r.status,'bad','Groq từ chối: '+msg);break;}}
   throw last||new ApiErr('Groq',429,'quota','Groq: mọi model dịch đều đang hết hạn mức');}
+// Câu Việt→Trung có thể kèm dòng pinyin: tách dòng có chữ Hán (bản dịch) và dòng Latin (phiên âm)
+function setTr(l,t){t=String(t||'');delete l.py;if(l.src!=='zh'){const ls=t.split(/\n+/).map(x=>x.trim()).filter(Boolean);
+    const zh=ls.filter(x=>/[㐀-鿿]/.test(x)),py=ls.filter(x=>!/[㐀-鿿]/.test(x)&&/[a-zA-Zāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜü]/.test(x)).map(x=>x.replace(/^(pinyin|phiên âm)\s*[:：]\s*/i,''));
+    if(zh.length){t=zh.join(' ');if(py.length)l.py=py.join(' ');}}
+  l.tr=t;return l;}
 async function viaClaude(l){const t=await claude(SYS,userMsg(l));return clean(t,l.src);}
 async function viaGroq(l){const t=await groqChat(SYS,userMsg(l));return clean(t,l.src);}
 async function switchToGroq(reason){if(CFG.mode!=='auto')return;await setProv('groq',reason,false);toast('Claude hết hạn mức – chuyển sang dịch bằng Groq');}
@@ -521,7 +568,7 @@ async function doTranslate(l){status('Đang dịch…','busy');const use=CFG.mod
       tr=await viaGroq(l);by='groq';break;}}}
   else{tr=await viaGroq(l);by='groq';}
   if(!tr)throw new ApiErr(by==='groq'?'Groq':'Claude',200,'bad','Bản dịch trống');
-  Object.assign(l,{tr,by,status:'done'});delete l.redo;await saveLine(l);S.errs.tr='';banners();}
+  setTr(l,tr);Object.assign(l,{by,status:'done'});delete l.redo;await saveLine(l);S.errs.tr='';banners();}
 
 /* ---------- Hàng đợi: chuyển chữ trước, dịch sau, không bao giờ bỏ câu ---------- */
 let pumping=false,again=false;
@@ -534,19 +581,23 @@ async function pump(){if(!db)return;if(pumping){again=true;return;}pumping=true;
         if(ch){try{await doSTT(ch);S.errs.stt='';did=true;}catch(e){await sttFail(e,ch);}}}
       if(!did&&Date.now()>=S.trBlock){const l=(await all('lines')).filter(x=>x.status==='untr'&&x.orig).sort((a,b)=>a.id<b.id?-1:1)[0];
         if(l){try{if(!S.lines.find(x=>x.id===l.id)&&l.sid===S.sid)S.lines.push(l);await doTranslate(l);did=true;}catch(e){await trFail(e);}}}
-      if(!did&&Date.now()>=S.trBlock){const r=S.lines.find(x=>x.redo);if(r){try{const tr=await viaClaude(r);Object.assign(r,{tr,by:'claude',status:'done'});delete r.redo;await saveLine(r);did=true;}
+      if(!did&&Date.now()>=S.trBlock){const r=S.lines.find(x=>x.redo);if(r){try{const tr=await viaClaude(r);setTr(r,tr);Object.assign(r,{by:'claude',status:'done'});delete r.redo;await saveLine(r);did=true;}
         catch(e){S.lines.forEach(x=>{if(x.redo){delete x.redo;put('lines',x);upLine(x);}});toast('Không dịch lại bằng Claude được: '+e.message,5000);}}}
       queueInfo();if(!did)break;}
   }while(again);}finally{pumping=false;
     if(S.run==='running'&&S.online){if(S.stt.mode==='safari')status('Đang nghe (Safari dự phòng)','listen');else listenSt();}else if(S.run!=='running'&&$('#stat').className==='busy')status(S.run==='paused'?'Tạm dừng':'Sẵn sàng','');}}
-async function sttFail(e,ch){
+async function sttFail(e,ch){const nm=e.api==='Gemini'?'Gemini':'Groq Whisper';
   if(e.kind==='net'){S.sttBlock=Date.now()+10e3;status('Mất mạng – âm thanh được giữ lại để gửi bù','err');return;}
-  if(e.kind==='rate'){S.sttBlock=Date.now()+Math.min(30,e.retry||5)*1000;status('Groq Whisper đang giới hạn tốc độ – chờ '+Math.min(30,e.retry||5)+' giây','busy');return;}
-  if(e.kind==='busy'){S.sttBlock=Date.now()+8e3;S.errs.stt='Lỗi Groq Whisper: '+e.message+' (sẽ thử lại)';banners();return;}
-  if(e.kind==='bad'){const l=await get('lines',ch.lineId);if(l){l.status='err';l.note='Groq không đọc được đoạn âm thanh này';await saveLine(l);}await del('chunks',ch.id);return;}
+  if(e.kind==='rate'){S.sttBlock=Date.now()+Math.min(30,e.retry||5)*1000;status(nm+' đang giới hạn tốc độ – chờ '+Math.min(30,e.retry||5)+' giây','busy');return;}
+  if(e.kind==='busy'){S.sttBlock=Date.now()+8e3;S.errs.stt='Lỗi '+nm+': '+e.message+' (sẽ thử lại)';banners();return;}
+  if(e.kind==='bad'){const l=await get('lines',ch.lineId);if(l){l.status='err';l.note=nm+' không đọc được đoạn âm thanh này';await saveLine(l);}await del('chunks',ch.id);return;}
+  if(e.api==='Gemini'){S.gemUntil=Date.now()+(e.kind==='quota'?Math.max(600,e.retry||3600):600)*1000;S.errs.stt='Lỗi Gemini: '+e.message;status('Lỗi Gemini','err');
+    await goSafari(e.kind==='key'?'Gemini key sai':'Groq và Gemini đều hết hạn mức');return;}
+  const why=e.kind==='key'?'Groq key sai':'Groq Whisper hết hạn mức';
+  if(gemOK()){S.errs.stt='';await setStt('gemini',why);S.sttBlock=0;toast(why+' – chuyển sang nghe bằng Gemini',4000);return;}
   S.sttBlock=Date.now()+(e.kind==='quota'?Math.max(60,e.retry||600):120)*1000;
   S.errs.stt=(e.kind==='key'?'Lỗi Groq Whisper: ':'')+e.message;status('Lỗi Groq Whisper','err');
-  await goSafari(e.kind==='key'?'Groq key sai':'Groq Whisper hết hạn mức');}
+  await goSafari(why);}
 async function trFail(e){
   if(e.kind==='net'){S.trBlock=Date.now()+10e3;status('Mất mạng – câu được giữ lại, sẽ dịch bù','err');return;}
   S.trBlock=Date.now()+(e.kind==='rate'?Math.min(30,e.retry||10):60)*1000;
@@ -554,7 +605,7 @@ async function trFail(e){
 async function maybeProbe(){
   if(CFG.mode==='auto'&&S.prov.cur==='groq'&&!S.prov.manual&&Date.now()-S.prov.probe>PROBE_MS&&navigator.onLine){S.prov.probe=Date.now();await stateSet('prov',S.prov);
     try{await claude('Reply with OK.','ping',8);await setProv('claude','',false);toast('Claude dùng lại được – đã quay về dịch bằng Claude',5000);}catch(e){}}
-  if(S.stt.mode==='safari'&&Date.now()-S.stt.probe>STT_PROBE_MS&&navigator.onLine&&key('groq')&&!CFG.simGS){S.stt.probe=Date.now();S.sttBlock=0;await stateSet('stt',S.stt);
+  if((S.stt.mode==='safari'||S.stt.mode==='gemini')&&Date.now()-S.stt.probe>STT_PROBE_MS&&navigator.onLine&&key('groq')&&!CFG.simGS){S.stt.probe=Date.now();S.sttBlock=0;await stateSet('stt',S.stt);
     await goWhisper('Thử lại Groq Whisper…');}}
 setInterval(pump,15000);
 
@@ -568,13 +619,13 @@ let edId=null;
 function editLine(id){const l=S.lines.find(x=>x.id===id);if(!l||!l.orig)return;edId=id;$('#edO').textContent=l.orig;$('#edT').value=l.tr||'';const o=l.src==='zh'?'vi':'zh',b=$('#edL');b.hidden=!(l.alt&&l.alt[o]);b.textContent=o==='vi'?'Sai: đây là tiếng Việt':'Sai: đây là tiếng Trung';$('#edS').hidden=false;}
 const edClose=()=>{$('#edS').hidden=true;edId=null;};
 $('#edX').onclick=edClose;
-$('#edOk').onclick=async()=>{const l=S.lines.find(x=>x.id===edId);if(!l)return edClose();const v=$('#edT').value.trim();if(v!==l.tr){l.tr=v;l.status=v?'edited':'untr';await saveLine(l);}edClose();};
-async function reTr(fn,label){const l=S.lines.find(x=>x.id===edId);if(!l)return;try{const tr=await fn(l);Object.assign(l,{tr,by:label,status:'done'});await saveLine(l);$('#edT').value=tr;toast('Đã dịch lại bằng '+(label==='claude'?'Claude':'Groq'));}catch(e){toast(e.message,5000);}}
-$('#edL').onclick=async()=>{const l=S.lines.find(x=>x.id===edId);if(!l||!l.alt)return;const o=l.src==='zh'?'vi':'zh';l.src=o;l.orig=o==='zh'?toSimp(l.alt[o]):l.alt[o];l.tr='';l.status='untr';l.by=null;await saveLine(l);edClose();S.trBlock=0;pump();toast('Đã đổi ngôn ngữ, đang dịch lại');};
+$('#edOk').onclick=async()=>{const l=S.lines.find(x=>x.id===edId);if(!l)return edClose();const v=$('#edT').value.trim();if(v!==l.tr){l.tr=v;delete l.py;l.status=v?'edited':'untr';await saveLine(l);}edClose();};
+async function reTr(fn,label){const l=S.lines.find(x=>x.id===edId);if(!l)return;try{const tr=await fn(l);setTr(l,tr);Object.assign(l,{by:label,status:'done'});await saveLine(l);$('#edT').value=l.tr;toast('Đã dịch lại bằng '+(label==='claude'?'Claude':'Groq'));}catch(e){toast(e.message,5000);}}
+$('#edL').onclick=async()=>{const l=S.lines.find(x=>x.id===edId);if(!l||!l.alt)return;const o=l.src==='zh'?'vi':'zh';l.src=o;l.orig=o==='zh'?toSimp(l.alt[o]):l.alt[o];l.tr='';delete l.py;l.status='untr';l.by=null;await saveLine(l);edClose();S.trBlock=0;pump();toast('Đã đổi ngôn ngữ, đang dịch lại');};
 $('#edC').onclick=()=>reTr(viaClaude,'claude');$('#edG').onclick=()=>reTr(viaGroq,'groq');
 
 /* ---------- Phóng to cho người đối diện ---------- */
-function bigShow(l){const b=$('#bigv');b.className=(l.src||'')+(b.classList.contains('flip')?' flip':'');$('#bvO').textContent=l.orig||'';$('#bvT').textContent=l.tr||'—';}
+function bigShow(l){const b=$('#bigv');b.className=(l.src||'')+(b.classList.contains('flip')?' flip':'');$('#bvO').textContent=l.orig||'';$('#bvT').textContent=l.tr||'—';$('#bvP').textContent=CFG.py&&l.py?l.py:'';}
 $('#bigB').onclick=()=>{const l=[...S.lines].reverse().find(x=>x.tr);$('#bigv').hidden=false;bigShow(l||{tr:'Chưa có câu dịch'});};
 $('#bvX').onclick=()=>$('#bigv').hidden=true;$('#bvFlip').onclick=()=>$('#bigv').classList.toggle('flip');
 
@@ -592,10 +643,10 @@ async function shareFile(name,data,type){const f=new File([data],name,{type});
   try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});return;}}catch(e){if(e.name==='AbortError')return;}
   const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},3000);}
 function head(){return S.sess.name+'\nBắt đầu: '+dmy(S.sess.start)+(S.sess.end?'  ·  Kết thúc: '+dmy(S.sess.end):'')+'\n';}
-$('#mTxt').onclick=()=>{$('#menuS').hidden=true;const t=head()+'\n'+rows().map(l=>'['+hms(l.t)+'] '+LN(l)+(l.by?' ('+(l.status==='edited'?'sửa tay':l.by)+')':'')+'\n  Gốc: '+(l.orig||'')+'\n  Dịch: '+(l.tr||'('+(STN[l.status]||'')+')')).join('\n\n')+'\n';
+$('#mTxt').onclick=()=>{$('#menuS').hidden=true;const t=head()+'\n'+rows().map(l=>'['+hms(l.t)+'] '+LN(l)+(l.by?' ('+(l.status==='edited'?'sửa tay':l.by)+')':'')+'\n  Gốc: '+(l.orig||'')+'\n  Dịch: '+(l.tr||'('+(STN[l.status]||'')+')')+(l.py?'\n  Phiên âm: '+l.py:'')).join('\n\n')+'\n';
   shareFile(fname('txt'),'﻿'+t,'text/plain;charset=utf-8');};
 $('#mCsv').onclick=()=>{$('#menuS').hidden=true;const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
-  const t=[['Giờ','Ngôn ngữ','Câu gốc','Câu dịch','Dịch bằng','Trạng thái']].concat(rows().map(l=>[hms(l.t),LN(l),l.orig,l.tr,l.status==='edited'?'sửa tay':(l.by||''),STN[l.status]||''])).map(r=>r.map(q).join(',')).join('\r\n');
+  const t=[['Giờ','Ngôn ngữ','Câu gốc','Câu dịch','Phiên âm','Dịch bằng','Trạng thái']].concat(rows().map(l=>[hms(l.t),LN(l),l.orig,l.tr,l.py||'',l.status==='edited'?'sửa tay':(l.by||''),STN[l.status]||''])).map(r=>r.map(q).join(',')).join('\r\n');
   shareFile(fname('csv'),'﻿'+t,'text/csv;charset=utf-8');};
 $('#mDocx').onclick=()=>{$('#menuS').hidden=true;shareFile(fname('docx'),docx(),'application/vnd.openxmlformats-officedocument.wordprocessingml.document');};
 const crcT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xedb88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
@@ -615,7 +666,7 @@ function docx(){const x=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt
   const tr=(c,o)=>'<w:tr>'+c.map((t,i)=>cell(t,W[i],o&&o[i])).join('')+'</w:tr>';
   const body=p(S.sess.name,{b:1,sz:32})+p('Bắt đầu: '+dmy(S.sess.start)+(S.sess.end?'   Kết thúc: '+dmy(S.sess.end):''),{sz:20,c:'666666'})+
     '<w:tbl><w:tblPr><w:tblW w:w="9400" w:type="dxa"/><w:tblBorders><w:top w:val="single" w:sz="4" w:color="BBBBBB"/><w:left w:val="single" w:sz="4" w:color="BBBBBB"/><w:bottom w:val="single" w:sz="4" w:color="BBBBBB"/><w:right w:val="single" w:sz="4" w:color="BBBBBB"/><w:insideH w:val="single" w:sz="4" w:color="BBBBBB"/><w:insideV w:val="single" w:sz="4" w:color="BBBBBB"/></w:tblBorders></w:tblPr><w:tblGrid>'+W.map(w=>'<w:gridCol w:w="'+w+'"/>').join('')+'</w:tblGrid>'+
-    tr(['Giờ','Ngôn ngữ','Câu gốc','Câu dịch'],[{b:1},{b:1},{b:1},{b:1}])+rows().map(l=>tr([hms(l.t),LN(l),l.orig,l.tr||'('+(STN[l.status]||'')+')'],[{},{},{c:'666666'},{b:1,c:l.src==='zh'?'1849A9':'B42318'}])).join('')+'</w:tbl>';
+    tr(['Giờ','Ngôn ngữ','Câu gốc','Câu dịch'],[{b:1},{b:1},{b:1},{b:1}])+rows().map(l=>tr([hms(l.t),LN(l),l.orig,(l.tr||'('+(STN[l.status]||'')+')')+(l.py?'\n'+l.py:'')],[{},{},{c:'666666'},{b:1,c:l.src==='zh'?'1849A9':'B42318'}])).join('')+'</w:tbl>';
   const doc='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+body+'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1000" w:right="1000" w:bottom="1000" w:left="1000" w:header="500" w:footer="500" w:gutter="0"/></w:sectPr></w:body></w:document>';
   return zip([['[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'],
     ['_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'],
@@ -635,22 +686,26 @@ $('#newS').onclick=newSess;
 
 /* ---------- Tự cập nhật bản mới ---------- */
 // version.json đổi mỗi lần phát hành. Không nghe → tải lại ngay. Đang nghe → không cắt ngang, chờ lúc tạm dừng / kết thúc / về danh sách.
-const APPV='v1.2';let swReg=null;
+const APPV='v1.3';let swReg=null;
 async function checkUpd(){if(!navigator.onLine||S.upd)return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=(await r.json()).v;
   if(v&&v!==APPV){S.upd=v;try{swReg&&await swReg.update();}catch(e){}updNow();}}catch(e){}}
 function updNow(){if(!S.upd)return;if(S.run==='running'){banners();return;}location.reload();}
 
 /* ---------- Cài đặt ---------- */
-function openSet(){$('#ver').textContent='BSTchinese · Phiên bản '+APPV;$('#kG').value=key('groq');$('#kC').value=key('claude');$('#mode').value=CFG.mode;$('#cm').value=CFG.cm;$('#wm').value=CFG.wm;$('#dual').checked=CFG.dual;$('#merge').checked=CFG.merge;$('#sens2').value=CFG.sens;$('#sens2V').textContent=CFG.sens+' dB';
-  $('#fsz').value=CFG.fs;$('#fszV').textContent=Math.round(CFG.fs*100)+'%';$('#simC').checked=CFG.simC;$('#simGT').checked=CFG.simGT;$('#simGS').checked=CFG.simGS;$('#rG').textContent=$('#rC').textContent='';
+function openSet(){$('#ver').textContent='BSTchinese · Phiên bản '+APPV;$('#kG').value=key('groq');$('#kC').value=key('claude');$('#mode').value=CFG.mode;$('#cm').value=CFG.cm;$('#wm').value=CFG.wm;$('#dual').checked=CFG.dual;$('#pyck').checked=CFG.py;$('#merge').checked=CFG.merge;$('#sens2').value=CFG.sens;$('#sens2V').textContent=CFG.sens+' dB';
+  $('#fsz').value=CFG.fs;$('#fszV').textContent=Math.round(CFG.fs*100)+'%';$('#simC').checked=CFG.simC;$('#simGT').checked=CFG.simGT;$('#simGS').checked=CFG.simGS;$('#simGM').checked=CFG.simGM;$('#kM').value=key('gemini');$('#rG').textContent=$('#rC').textContent=$('#rM').textContent='';
   if(navigator.storage&&navigator.storage.estimate)navigator.storage.estimate().then(e=>navigator.storage.persisted&&navigator.storage.persisted().then(p=>{$('#stor').textContent='Bộ nhớ đã dùng: '+(e.usage/1e6).toFixed(1)+' MB · lưu bền: '+(p?'có':'chưa (nên “Thêm vào MH chính”)');}));
   $('#setS').hidden=false;}
 $('#hSet').onclick=openSet;
-$('#setX').onclick=()=>{setKey('groq',$('#kG').value.trim());setKey('claude',$('#kC').value.trim());$('#setS').hidden=true;S.trBlock=S.sttBlock=0;banners();pump();};
-$('#kG').onchange=()=>setKey('groq',$('#kG').value.trim());$('#kC').onchange=()=>setKey('claude',$('#kC').value.trim());
+$('#setX').onclick=()=>{setKey('groq',$('#kG').value.trim());setKey('claude',$('#kC').value.trim());setKey('gemini',$('#kM').value.trim());$('#setS').hidden=true;S.trBlock=S.sttBlock=0;banners();pump();};
+$('#kG').onchange=()=>setKey('groq',$('#kG').value.trim());$('#kM').onchange=()=>setKey('gemini',$('#kM').value.trim());$('#kC').onchange=()=>setKey('claude',$('#kC').value.trim());
 $('#eG').onclick=()=>{const i=$('#kG');i.type=i.type==='password'?'text':'password';$('#eG').textContent=i.type==='password'?'Hiện':'Ẩn';};
 $('#eC').onclick=()=>{const i=$('#kC');i.type=i.type==='password'?'text':'password';$('#eC').textContent=i.type==='password'?'Hiện':'Ẩn';};
 $('#xG').onclick=()=>{if(confirm('Xóa Groq key khỏi máy này?')){$('#kG').value='';setKey('groq','');$('#rG').textContent='Đã xóa.';}};
+$('#eM').onclick=()=>{const i=$('#kM');i.type=i.type==='password'?'text':'password';$('#eM').textContent=i.type==='password'?'Hiện':'Ẩn';};
+$('#xM').onclick=()=>{if(confirm('Xóa Gemini key khỏi máy này?')){$('#kM').value='';setKey('gemini','');$('#rM').textContent='Đã xóa.';}};
+$('#tM').onclick=async()=>{setKey('gemini',$('#kM').value.trim());const r=$('#rM');r.className='res';r.textContent='Đang kiểm tra…';
+  try{const m=await gemPing();r.className='res ok';r.textContent='✓ Key dùng được ('+m+').';}catch(e){r.className='res bad';r.textContent='✗ '+e.message;}};
 $('#xC').onclick=()=>{if(confirm('Xóa Claude key khỏi máy này?')){$('#kC').value='';setKey('claude','');$('#rC').textContent='Đã xóa.';}};
 $('#tG').onclick=async()=>{setKey('groq',$('#kG').value.trim());const r=$('#rG');r.className='res';r.textContent='Đang kiểm tra…';
   try{const x=await fetch('https://api.groq.com/openai/v1/models',{headers:{Authorization:'Bearer '+key('groq')}});
@@ -661,11 +716,11 @@ $('#tC').onclick=async()=>{setKey('claude',$('#kC').value.trim());const r=$('#rC
   catch(e){r.className='res bad';r.textContent='✗ '+e.message;}finally{CFG.simC=sim;}};
 $('#mode').onchange=()=>{CFG.mode=$('#mode').value;saveCfg();banners();};
 $('#cm').onchange=()=>{CFG.cm=$('#cm').value;saveCfg();};
-$('#wm').onchange=()=>{CFG.wm=$('#wm').value;saveCfg();};$('#merge').onchange=()=>{CFG.merge=$('#merge').checked;saveCfg();if(!CFG.merge)releaseHold();};$('#dual').onchange=()=>{CFG.dual=$('#dual').checked;S.dualOff=0;saveCfg();};
+$('#wm').onchange=()=>{CFG.wm=$('#wm').value;saveCfg();};$('#merge').onchange=()=>{CFG.merge=$('#merge').checked;saveCfg();if(!CFG.merge)releaseHold();};$('#pyck').onchange=()=>{CFG.py=$('#pyck').checked;saveCfg();renderList(false);};$('#dual').onchange=()=>{CFG.dual=$('#dual').checked;S.dualOff=0;saveCfg();};
 function setSens(v){CFG.sens=+v;saveCfg();$('#sens').value=v;$('#sens2').value=v;$('#sensV').textContent=v+' dB';$('#sens2V').textContent=v+' dB';meter(A.lvl,Math.max(CFG.sens,A.nf+9));}
 $('#sens').oninput=e=>setSens(e.target.value);$('#sens2').oninput=e=>setSens(e.target.value);
 $('#fsz').oninput=e=>{CFG.fs=+e.target.value;saveCfg();document.documentElement.style.setProperty('--fs',CFG.fs);$('#fszV').textContent=Math.round(CFG.fs*100)+'%';};
-['simC','simGT','simGS'].forEach(k=>$('#'+k).onchange=e=>{CFG[k]=e.target.checked;saveCfg();if(k==='simC'&&!CFG.simC){}S.trBlock=S.sttBlock=0;pump();});
+['simC','simGT','simGS','simGM'].forEach(k=>$('#'+k).onchange=e=>{CFG[k]=e.target.checked;saveCfg();if(k==='simC'&&!CFG.simC){}S.trBlock=S.sttBlock=0;pump();});
 document.querySelectorAll('.sheet').forEach(s=>s.addEventListener('click',e=>{if(e.target===s){if(s.id==='setS')$('#setX').click();else s.hidden=true;}}));
 
 /* ---------- Khởi động ---------- */
