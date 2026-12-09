@@ -577,7 +577,7 @@ async function doSTT(ch){const l=await get('lines',ch.lineId)||{id:ch.lineId,sid
   if(S.stt.mode==='gemini'||(wBusy&&gemOK())){const g=await gemini(ch.wav,ch.forced);let tx=String(g.text||'').trim();
     if(!tx||g.lang==='none'||HALLU.test(tx)){await del('chunks',ch.id);await del('lines',l.id);S.lines=S.lines.filter(x=>x.id!==l.id);const e=document.getElementById('L'+l.id);if(e)e.remove();return;}
     const src=ch.forced||(g.lang==='zh'||g.lang==='vi'?g.lang:langOf(tx,'')||'vi');if(src==='zh')tx=toSimp(tx);
-    Object.assign(l,{src,orig:tx,origRaw:g.text,status:'untr',via:'gemini'});await put('lines',l);await del('chunks',ch.id);upLine(l);return;}
+    Object.assign(l,{src,orig:tx,origRaw:g.text,status:'untr',via:'gemini'});upLine(l);const w=put('lines',l).then(()=>del('chunks',ch.id));trNow(l);await w;return;}
   let j=null,src=null;
   if(ch.forced){j=await whisper(ch.wav,ch.forced,hint(ch.forced,l.id));src=ch.forced;}
   else if(CFG.dual&&spd()==='normal'&&Date.now()>=(S.dualOff||0)){
@@ -591,7 +591,7 @@ async function doSTT(ch){const l=await get('lines',ch.lineId)||{id:ch.lineId,sid
   let tx=(j.text||'').trim();
   if(!tx||HALLU.test(tx)||NOSP(j)>0.7){await del('chunks',ch.id);await del('lines',l.id);S.lines=S.lines.filter(x=>x.id!==l.id);const e=document.getElementById('L'+l.id);if(e)e.remove();return;}
   if(src==='zh')tx=toSimp(tx);
-  Object.assign(l,{src,orig:tx,origRaw:j.text,status:'untr',via:'whisper'});await put('lines',l);await del('chunks',ch.id);upLine(l);}
+  Object.assign(l,{src,orig:tx,origRaw:j.text,status:'untr',via:'whisper'});upLine(l);const w=put('lines',l).then(()=>del('chunks',ch.id));trNow(l);await w;}
 
 /* ---------- Dịch: một prompt chung cho Claude và Groq ---------- */
 const SYS=`You are a live conversation interpreter on a construction site between a Vietnamese engineer and Chinese partners.
@@ -633,13 +633,19 @@ async function claude(sys,u,maxT,onDelta){
   return (j.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('').trim();}
 const GMODELS=['qwen/qwen3-32b','openai/gpt-oss-120b','llama-3.3-70b-versatile'];
 const GEXTRA={'qwen/qwen3-32b':{reasoning_effort:'none'},'openai/gpt-oss-120b':{reasoning_effort:'low'}};
-async function groqChat(sys,u){
+async function groqChat(sys,u,onDelta){
   if(CFG.simGT)throw new ApiErr('Groq',429,'quota','(giả lập) Groq dịch hết hạn mức',600);
   const k=key('groq');if(!k)throw new ApiErr('Groq',401,'key','Chưa có Groq key');
   let last=null;
   for(const m of GMODELS){if((S.groqDead[m]||0)>Date.now())continue;
-    for(let extra=1;extra>=0;extra--){const body=Object.assign({model:m,temperature:0.2,max_completion_tokens:1024,messages:[{role:'system',content:sys},{role:'user',content:u}]},extra?GEXTRA[m]||{}:{});
+    for(let extra=1;extra>=0;extra--){const body=Object.assign({model:m,temperature:0.2,max_completion_tokens:1024,messages:[{role:'system',content:sys},{role:'user',content:u}]},extra?GEXTRA[m]||{}:{},onDelta?{stream:true}:{});
       let r;try{r=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+k,'content-type':'application/json'},body:JSON.stringify(body)});}catch(e){throw new ApiErr('Groq',0,'net','Không gọi được Groq (mạng)');}
+      if(r.ok&&onDelta&&r.body&&/event-stream/.test(r.headers.get('content-type')||'')){let out='',buf='';const rd=r.body.getReader(),dec=new TextDecoder();
+        try{for(;;){const {done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;
+          while((i=buf.indexOf('\n'))>=0){const ln=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!ln.startsWith('data:'))continue;const dl=ln.slice(5).trim();if(dl==='[DONE]')continue;
+            let d;try{d=JSON.parse(dl);}catch(e){continue;}const t=d.choices&&d.choices[0]&&d.choices[0].delta&&d.choices[0].delta.content;if(t){out+=t;try{onDelta(out);}catch(e){}}}}}
+        catch(e){if(!out)throw new ApiErr('Groq',0,'net','Mất kết nối khi Groq đang trả lời');}
+        return out.trim();}
       if(r.ok){const j=await r.json();return ((j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content)||'').trim();}
       const {m:msg}=await readErr(r);const ra=+r.headers.get('retry-after')||0;
       if(r.status===401||r.status===403)throw new ApiErr('Groq',r.status,'key','Groq key sai hoặc không có quyền');
@@ -656,21 +662,22 @@ function setTr(l,t){t=String(t||'');delete l.py;if(l.src!=='zh'){const ls=t.spli
   l.tr=t;return l;}
 async function viaClaude(l,onP){const t=await claude(SYS,userMsg(l),0,onP?(x=>onP(clean(x,l.src))):null);return clean(t,l.src);}
 // hiện bản dịch dở dang ngay khi chữ đầu tiên về (bản tạm, không ghi IndexedDB; bản đủ thay vào khi xong)
-function partial(l){let raf=0,last='';return t=>{last=t;if(raf)return;raf=requestAnimationFrame(()=>{raf=0;if(!last)return;const c=setTr(Object.assign({},l,{status:'done',by:'claude'}),last);upLine(c);});};}
-async function viaGroq(l){const t=await groqChat(SYS,userMsg(l));return clean(t,l.src);}
+function partial(l,by){let raf=0,last='',off=false;const fn=t=>{last=t;if(raf||off)return;raf=requestAnimationFrame(()=>{raf=0;if(!last||off)return;const c=setTr(Object.assign({},l,{status:'done',by:by||'claude'}),last);upLine(c);});};fn.stop=()=>{off=true;};return fn;}
+async function viaGroq(l,onP){const t=await groqChat(SYS,userMsg(l),onP?(x=>{if(/<think>/i.test(x)&&!/<\/think>/i.test(x))return;onP(clean(x,l.src));}):null);return clean(t,l.src);}
 async function switchToGroq(reason){if(CFG.mode!=='auto')return;await setProv('groq',reason,false);toast('Claude hết hạn mức – chuyển sang dịch bằng Groq');}
-async function doTranslate(l){status('Đang dịch…','busy');const use=CFG.mode==='groq'?'groq':CFG.mode==='claude'?'claude':(spd()!=='normal'&&key('groq')&&GMODELS.some(m=>(S.groqDead[m]||0)<=Date.now()))?'groq-fast':S.prov.cur;let tr='',by='';
+async function doTranslate(l){status('Đang dịch…','busy');const use=CFG.mode==='groq'?'groq':CFG.mode==='claude'?'claude':(spd()!=='normal'&&key('groq')&&GMODELS.some(m=>(S.groqDead[m]||0)<=Date.now()))?'groq-fast':S.prov.cur;let tr='',by='',pp=null;
   if(use==='claude'){
-    for(let tries=0;;tries++){try{tr=await viaClaude(l,partial(l));by='claude';break;}catch(e){upLine(l);
+    for(let tries=0;;tries++){try{pp=partial(l);tr=await viaClaude(l,pp);by='claude';break;}catch(e){pp.stop();upLine(l);
       if(e.kind==='net')throw e;
       if(e.kind==='rate'){S.claude429=S.claude429.filter(x=>Date.now()-x<180e3);S.claude429.push(Date.now());
         if(tries<2&&e.retry<=15&&S.claude429.length<3){await sleep(e.retry*1000);continue;}
         if(CFG.mode==='claude')throw e;await switchToGroq('Claude bị giới hạn tốc độ quá lâu');}
       else if(e.kind==='key'||e.kind==='quota'){if(CFG.mode==='claude')throw e;await switchToGroq(e.message);}
       else if(CFG.mode==='claude')throw e;
-      tr=await viaGroq(l);by='groq';break;}}}
-  else if(use!=='groq-fast'){tr=await viaGroq(l);by='groq';}
-  else{try{tr=await viaGroq(l);by='groq';}catch(e){if(e.kind==='net'||!key('claude'))throw e;tr=await viaClaude(l,partial(l));by='claude';}}
+      pp=partial(l,'groq');tr=await viaGroq(l,pp);by='groq';break;}}}
+  else if(use!=='groq-fast'){pp=partial(l,'groq');try{tr=await viaGroq(l,pp);}catch(e){pp.stop();upLine(l);throw e;}by='groq';}
+  else{pp=partial(l,'groq');try{tr=await viaGroq(l,pp);by='groq';}catch(e){pp.stop();upLine(l);if(e.kind==='net'||!key('claude'))throw e;pp=partial(l);try{tr=await viaClaude(l,pp);}catch(e2){pp.stop();upLine(l);throw e2;}by='claude';}}
+  if(pp)pp.stop();
   if(!tr)throw new ApiErr(by==='groq'?'Groq':'Claude',200,'bad','Bản dịch trống');
   setTr(l,tr);Object.assign(l,{by,status:'done'});if(l.ce&&!l.lat)l.lat=Math.round((Date.now()-l.ce)/100)/10;delete l.redo;await saveLine(l);S.errs.tr='';banners();}
 
@@ -678,6 +685,9 @@ async function doTranslate(l){status('Đang dịch…','busy');const use=CFG.mod
 // 2 làn, mỗi làn chạy tối đa PAR câu cùng lúc: nói liên tục ra câu nhanh hơn một lượt gọi mạng, chạy lần lượt sẽ dồn hàng và trễ dần
 const PAR=3,sttRun=new Set(),trRun=new Set(),byId=(a,b)=>a.id<b.id?-1:1;let sttSel=false,sttAgain=false,trSel=false,trAgain=false,redoBusy=false;
 function pump(){if(!db)return;sttLane();trLane();}
+// dịch ngay câu vừa có chữ, không chờ ghi/đọc lại IndexedDB (lỗi thì câu vẫn là 'untr' trong DB, trLane dịch bù)
+function trNow(l){if(trRun.has(l.id)||!navigator.onLine||Date.now()<S.trBlock)return;trRun.add(l.id);
+  (async()=>{try{await doTranslate(l);}catch(e){await trFail(e);}finally{trRun.delete(l.id);queueInfo();trLane();laneIdle();}})();}
 function laneIdle(){if(sttRun.size||trRun.size||redoBusy)return;
   if(S.run==='running'&&S.online){if(S.stt.mode==='safari')status('Đang nghe (Safari dự phòng)','listen');else listenSt();}else if(S.run!=='running'&&$('#stat').className==='busy')status(S.run==='paused'?'Tạm dừng':'Sẵn sàng','');}
 function offline(){if(navigator.onLine)return false;S.online=false;banners();return true;}
