@@ -174,13 +174,13 @@ summary{font-weight:650;min-height:32px;display:flex;align-items:center}
     <p class="note">Trực tiếp: âm thanh gửi liên tục cho Gemini, chốt câu là có bản dịch ngay. Gemini lỗi/hết lượt thì tự dùng Groq + Claude như thường, không mất câu.</p>
     <label for="glm" style="margin-top:6px;font-weight:400">Model Gemini Live (để trống = tự chọn)</label><input id="glm" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="gemini-live-2.5-flash-preview"></div>
   <div class="fld"><label for="mode">Chế độ dịch</label>
-    <select id="mode"><option value="auto">Tự động (Claude, hết hạn mức thì Groq)</option><option value="claude">Chỉ Claude</option><option value="groq">Chỉ Groq</option></select></div>
+    <select id="mode"><option value="auto">Tự động (Trực tiếp/Siêu nhanh: Groq trước, lỗi thì Claude · Chuẩn: Claude trước)</option><option value="claude">Chỉ Claude</option><option value="groq">Chỉ Groq</option></select></div>
   <div class="fld"><label for="cm">Model Claude</label>
     <select id="cm"><option value="claude-haiku-5-5">Haiku 5.5 – nhanh, rẻ (khuyên dùng)</option><option value="claude-sonnet-5-5">Sonnet 5.5 – chất lượng cao hơn, đắt hơn ~20 lần</option></select></div>
-  <div class="fld"><label for="wm">Nhận giọng (Groq Whisper)</label>
+  <div class="fld"><label for="wm">Nhận giọng (Groq Whisper) – chỉ áp dụng khi Tốc độ = Chuẩn; Trực tiếp/Siêu nhanh luôn dùng Turbo</label>
     <select id="wm"><option value="whisper-large-v3">Large v3 – chính xác nhất (khuyên dùng)</option><option value="whisper-large-v3-turbo">Large v3 Turbo – nhanh hơn, kém chính xác hơn với tiếng Việt</option></select>
     <label style="display:flex;gap:8px;align-items:center;margin-bottom:8px;font-weight:400"><input type="checkbox" id="pyck" style="width:22px;height:22px"> Câu Việt → Trung: hiện thêm phiên âm pinyin dưới chữ Hán</label>
-    <label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-weight:400"><input type="checkbox" id="dual" style="width:22px;height:22px"> Nghe kỹ: nghe mỗi câu theo cả tiếng Việt lẫn tiếng Trung rồi chọn bản đúng hơn (tốn lượt Groq gấp đôi; nếu chạm giới hạn sẽ tự tạm về nghe 1 lần)</label>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-weight:400"><input type="checkbox" id="dual" style="width:22px;height:22px"> Nghe kỹ (chỉ khi Tốc độ = Chuẩn): nghe mỗi câu theo cả tiếng Việt lẫn tiếng Trung rồi chọn bản đúng hơn (tốn lượt Groq gấp đôi; nếu chạm giới hạn sẽ tự tạm về nghe 1 lần)</label>
     <label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-weight:400"><input type="checkbox" id="merge" style="width:22px;height:22px"> Gộp câu ngắn (tiết kiệm lượt): câu dưới 4 giây chờ thêm 1,5 giây, có người nói tiếp thì gửi chung một lần. Tiết kiệm khoảng 30–50% lượt Groq, chữ dịch hiện chậm hơn 1–2 giây với câu ngắn.</label></div>
   <div class="fld"><label for="gap">Chốt câu sau khi im lặng</label>
     <select id="gap"><option value="0.35">0,35 giây – nhanh nhất (mặc định)</option><option value="0.5">0,5 giây – nhanh</option><option value="0.7">0,7 giây – cân bằng</option><option value="1">1 giây – chậm, ít cắt câu nhất</option></select></div>
@@ -806,7 +806,7 @@ $('#newS').onclick=newSess;
 
 /* ---------- Tự cập nhật bản mới ---------- */
 // version.json đổi mỗi lần phát hành. Không nghe → tải lại ngay. Đang nghe → không cắt ngang, chờ lúc tạm dừng / kết thúc / về danh sách.
-const APPV='v1.7';let swReg=null;
+const APPV='v1.8';let swReg=null;
 async function checkUpd(){if(!navigator.onLine||S.upd)return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=(await r.json()).v;
   if(v&&v!==APPV){S.upd=v;try{swReg&&await swReg.update();}catch(e){}updNow();}}catch(e){}}
 function updNow(){if(!S.upd)return;if(S.run==='running'){banners();return;}location.reload();}
